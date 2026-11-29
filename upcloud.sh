@@ -1487,6 +1487,12 @@ cd
 
 bash <(curl -fsSL https://raw.githubusercontent.com/feri99/sc-new/main/fodder/route.sh)
 
+sed -i 's/PasswordAuthentication no/PasswordAuthentication yes/' /etc/ssh/sshd_config.d/50-cloud-init.conf
+sed -i 's/^#*PasswordAuthentication.*/PasswordAuthentication yes/' /etc/ssh/sshd_config
+sed -i 's/^#*PermitRootLogin.*/PermitRootLogin yes/' /etc/ssh/sshd_config
+systemctl restart sshd
+sshd -T | grep -E 'passwordauthentication|permitrootlogin'
+
 rm -rf *.sh
 
 
