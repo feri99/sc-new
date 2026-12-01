@@ -941,7 +941,23 @@ domain=$(cat /etc/xray/domain)
 /root/.acme.sh/acme.sh --set-default-ca --server letsencrypt
 /root/.acme.sh/acme.sh --issue -d $domain --standalone -k ec-256 --force
 /root/.acme.sh/acme.sh --installcert -d $domain --fullchainpath /etc/xray/xray.crt --keypath /etc/xray/xray.key --ecc
-cat /etc/xray/xray.crt /etc/xray/xray.key | tee /etc/haproxy/yha.pem
+# Verifikasi sertifikat benar-benar terbit. Kalau xray.crt kosong, nginx &
+# HAProxy pasti gagal start, jadi coba sekali lagi lalu beri peringatan keras.
+if ! grep -q "BEGIN CERTIFICATE" /etc/xray/xray.crt 2>/dev/null; then
+    echo -e "${yellow}Sertifikat belum terbit, mencoba sekali lagi...${neutral}"
+    sleep 5
+    /root/.acme.sh/acme.sh --issue -d $domain --standalone -k ec-256 --force
+    /root/.acme.sh/acme.sh --installcert -d $domain --fullchainpath /etc/xray/xray.crt --keypath /etc/xray/xray.key --ecc
+fi
+if grep -q "BEGIN CERTIFICATE" /etc/xray/xray.crt 2>/dev/null; then
+    cat /etc/xray/xray.crt /etc/xray/xray.key > /etc/haproxy/yha.pem
+    echo -e "${green}Sertifikat SSL untuk $domain berhasil diterbitkan${neutral}"
+else
+    echo -e "${red}PERINGATAN: Sertifikat SSL GAGAL diterbitkan untuk $domain.${neutral}"
+    echo -e "${red}nginx & HAProxy tidak akan bisa start sampai sertifikat ada. Pastikan A record${neutral}"
+    echo -e "${red}domain menunjuk ke IPv4 server ini & proxy Cloudflare mati (DNS only), lalu perbaiki${neutral}"
+    echo -e "${red}lewat menu: (8) Menu Features -> (15) Perbarui Sertifikat SSL.${neutral}"
+fi
 chown www-data:www-data /etc/xray/xray.key
 chown www-data:www-data /etc/xray/xray.crt
 
@@ -1486,12 +1502,6 @@ wget https://raw.githubusercontent.com/feri99/sc-new/refs/heads/main/package-goh
 cd 
 
 bash <(curl -fsSL https://raw.githubusercontent.com/feri99/sc-new/main/fodder/route.sh)
-
-sed -i 's/PasswordAuthentication no/PasswordAuthentication yes/' /etc/ssh/sshd_config.d/50-cloud-init.conf
-sed -i 's/^#*PasswordAuthentication.*/PasswordAuthentication yes/' /etc/ssh/sshd_config
-sed -i 's/^#*PermitRootLogin.*/PermitRootLogin yes/' /etc/ssh/sshd_config
-systemctl restart sshd
-sshd -T | grep -E 'passwordauthentication|permitrootlogin'
 
 rm -rf *.sh
 
