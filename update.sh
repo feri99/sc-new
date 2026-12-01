@@ -48,178 +48,80 @@ echo -e "${yellow}Memulai download dan update file dari GitHub...${neutral}"
 echo ""
 
 python3 -c "import waitress" 2>/dev/null && echo "[OK] Waitress sudah terinstal, skip." || { echo "[INSTALL] Waitress belum terinstal, menginstal..."; apt install -y python3-waitress; }
-# Update check akun
-log_action "Mengunduh dan memperbarui file checkvmess..."
-if curl -fsSL -o /usr/bin/checkvmess "${GITHUB_BASE}/project/checkvmess"; then
-    chmod +x /usr/bin/checkvmess
-    log_action "✓ checkvmess berhasil diperbarui"
-else
-    log_error "Gagal memperbarui checkvmess"
-fi
 
-log_action "Mengunduh dan memperbarui file checkvless..."
-if curl -fsSL -o /usr/bin/checkvless "${GITHUB_BASE}/project/checkvless"; then
-    chmod +x /usr/bin/checkvless
-    log_action "✓ checkvless berhasil diperbarui"
-else
-    log_error "Gagal memperbarui checkvless"
-fi
+# Download ke file sementara dulu: file lama hanya diganti bila download berhasil,
+# jadi file yang sedang terpasang tidak rusak/ kosong bila koneksi gagal di tengah.
+update_file() {
+    local url=$1 dest=$2 tmp
+    tmp=$(mktemp)
+    if curl -fsSL -o "$tmp" "$url" && [[ -s "$tmp" ]]; then
+        cat "$tmp" > "$dest"
+        chmod +x "$dest"
+        rm -f "$tmp"
+        return 0
+    fi
+    rm -f "$tmp"
+    return 1
+}
 
-log_action "Mengunduh dan memperbarui file checktrojan..."
-if curl -fsSL -o /usr/bin/checktrojan "${GITHUB_BASE}/project/checktrojan"; then
-    chmod +x /usr/bin/checktrojan
-    log_action "✓ checktrojan berhasil diperbarui"
-else
-    log_error "Gagal memperbarui checktrojan"
-fi
+# Semua perintah di /usr/bin (sumber: project/<nama>, sama seperti daftar di menu.sh)
+USR_BIN_FILES=(
+    addshadowsocks addssh addtrojan addvless addvmess
+    autokill backuprestore backuprestore.js
+    checkshadowsocks checkssh checktrojan checkvless checkvmess
+    dellshadowsocks dellssh delltrojan dellvless dellvmess
+    exp exp-warning features fst
+    limitip limitipssh logclear
+    menu menushadowsocks menussh menutrojan menuvless menuvmess
+    quota
+    renewssh renewtrojan renewvless renewvmess
+    trialshadowsocks trialssh trialtrojan trialvless trialvmess
+)
 
-log_action "Mengunduh dan memperbarui file checkshadowsocks..."
-if curl -fsSL -o /usr/bin/checkshadowsocks "${GITHUB_BASE}/project/checkshadowsocks"; then
-    chmod +x /usr/bin/checkshadowsocks
-    log_action "✓ checkshadowsocks berhasil diperbarui"
-else
-    log_error "Gagal memperbarui checkshadowsocks"
-fi
+log_action "Memperbarui perintah /usr/bin (${#USR_BIN_FILES[@]} file)..."
+for name in "${USR_BIN_FILES[@]}"; do
+    if update_file "${GITHUB_BASE}/project/${name}" "/usr/bin/${name}"; then
+        log_action "✓ ${name} berhasil diperbarui"
+    else
+        log_error "Gagal memperbarui ${name}"
+    fi
+done
 
-log_action "Mengunduh dan memperbarui file checkssh..."
-if curl -fsSL -o /usr/bin/checkssh "${GITHUB_BASE}/project/checkssh"; then
-    chmod +x /usr/bin/checkssh
-    log_action "✓ checkssh berhasil diperbarui"
-else
-    log_error "Gagal memperbarui checkssh"
-fi
+# Helper panel di /usr/local/bin (sumber project/, nama tujuan memakai tanda hubung,
+# sama seperti daftar di package-gohide.sh)
+declare -A USR_LOCAL_BIN_FILES=(
+    [add-vmess]="addvmess"
+    [add-vless]="addvless"
+    [add-trojan]="addtrojan"
+    [add-shadowsocks]="addshadowsocks"
+    [add-ssh]="addssh"
+    [del-vmess]="dellaccvmess.sh"
+    [del-trojan]="dellacctrojan.sh"
+    [del-vless]="dellaccvless.sh"
+    [del-shadowsocks]="dellaccshadowsocks.sh"
+    [del-ssh]="dellaccssh.sh"
+    [check-vmess]="checkuservmess.sh"
+    [check-vless]="checkuservless.sh"
+    [check-trojan]="checkusertrojan.sh"
+    [check-shadowsocks]="checkusershadowsocks.sh"
+    [check-ssh]="checkuserssh.sh"
+    [renew-vmess]="renewaccvmess.sh"
+    [renew-ssh]="renewaccssh.sh"
+    [renew-vless]="renewaccvless.sh"
+    [renew-trojan]="renewacctrojan.sh"
+    [renew-shadowsocks]="renewshadowsocks.sh"
+)
 
-# Update Dellete akun
-log_action "Mengunduh dan memperbarui file dellvmess..."
-if curl -fsSL -o /usr/bin/dellvmess "${GITHUB_BASE}/project/dellvmess"; then
-    chmod +x /usr/bin/dellvmess
-    log_action "✓ dellvmess berhasil diperbarui"
-else
-    log_error "Gagal memperbarui dellvmess"
-fi
+log_action "Memperbarui helper panel /usr/local/bin (${#USR_LOCAL_BIN_FILES[@]} file)..."
+for dest in "${!USR_LOCAL_BIN_FILES[@]}"; do
+    if update_file "${GITHUB_BASE}/project/${USR_LOCAL_BIN_FILES[$dest]}" "/usr/local/bin/${dest}"; then
+        log_action "✓ ${dest} berhasil diperbarui"
+    else
+        log_error "Gagal memperbarui ${dest}"
+    fi
+done
 
-log_action "Mengunduh dan memperbarui file dellvless..."
-if curl -fsSL -o /usr/bin/dellvless "${GITHUB_BASE}/project/dellvless"; then
-    chmod +x /usr/bin/dellvless
-    log_action "✓ dellvless berhasil diperbarui"
-else
-    log_error "Gagal memperbarui dellvless"
-fi
-
-log_action "Mengunduh dan memperbarui file delltrojan..."
-if curl -fsSL -o /usr/bin/delltrojan "${GITHUB_BASE}/project/delltrojan"; then
-    chmod +x /usr/bin/delltrojan
-    log_action "✓ delltrojan berhasil diperbarui"
-else
-    log_error "Gagal memperbarui delltrojan"
-fi
-
-log_action "Mengunduh dan memperbarui file dellshadowsocks..."
-if curl -fsSL -o /usr/bin/dellshadowsocks "${GITHUB_BASE}/project/dellshadowsocks"; then
-    chmod +x /usr/bin/dellshadowsocks
-    log_action "✓ dellshadowsocks berhasil diperbarui"
-else
-    log_error "Gagal memperbarui dellshadowsocks"
-fi
-
-log_action "Mengunduh dan memperbarui file dellssh..."
-if curl -fsSL -o /usr/bin/dellssh "${GITHUB_BASE}/project/dellssh"; then
-    chmod +x /usr/bin/dellssh
-    log_action "✓ dellssh berhasil diperbarui"
-else
-    log_error "Gagal memperbarui dellssh"
-fi
-
-# Update renew akun
-log_action "Mengunduh dan memperbarui file renewvmess..."
-if curl -fsSL -o /usr/bin/renewvmess "${GITHUB_BASE}/project/renewvmess"; then
-    chmod +x /usr/bin/renewvmess
-    log_action "✓ renewvmess berhasil diperbarui"
-else
-    log_error "Gagal memperbarui renewvmess"
-fi
-
-log_action "Mengunduh dan memperbarui file renewvless..."
-if curl -fsSL -o /usr/bin/renewvless "${GITHUB_BASE}/project/renewvless"; then
-    chmod +x /usr/bin/renewvless
-    log_action "✓ renewvless berhasil diperbarui"
-else
-    log_error "Gagal memperbarui renewvless"
-fi
-
-log_action "Mengunduh dan memperbarui file renewtrojan..."
-if curl -fsSL -o /usr/bin/renewtrojan "${GITHUB_BASE}/project/renewtrojan"; then
-    chmod +x /usr/bin/renewtrojan
-    log_action "✓ renewtrojan berhasil diperbarui"
-else
-    log_error "Gagal memperbarui renewtrojan"
-fi
-
-log_action "Mengunduh dan memperbarui file renewssh..."
-if curl -fsSL -o /usr/bin/renewssh "${GITHUB_BASE}/project/renewssh"; then
-    chmod +x /usr/bin/renewssh
-    log_action "✓ renewssh berhasil diperbarui"
-else
-    log_error "Gagal memperbarui renewssh"
-fi
-
-# Update menu akun
-log_action "Mengunduh dan memperbarui file menu..."
-if curl -fsSL -o /usr/bin/menu "${GITHUB_BASE}/project/menu"; then
-    chmod +x /usr/bin/menu
-    log_action "✓ menu berhasil diperbarui"
-else
-    log_error "Gagal memperbarui menu"
-fi
-
-log_action "Mengunduh dan memperbarui file menuvmess..."
-if curl -fsSL -o /usr/bin/menuvmess "${GITHUB_BASE}/project/menuvmess"; then
-    chmod +x /usr/bin/menuvmess
-    log_action "✓ menuvmess berhasil diperbarui"
-else
-    log_error "Gagal memperbarui menuvmess"
-fi
-
-log_action "Mengunduh dan memperbarui file menuvless..."
-if curl -fsSL -o /usr/bin/menuvless "${GITHUB_BASE}/project/menuvless"; then
-    chmod +x /usr/bin/menuvless
-    log_action "✓ menuvless berhasil diperbarui"
-else
-    log_error "Gagal memperbarui menuvless"
-fi
-
-log_action "Mengunduh dan memperbarui file menutrojan..."
-if curl -fsSL -o /usr/bin/menutrojan "${GITHUB_BASE}/project/menutrojan"; then
-    chmod +x /usr/bin/menutrojan
-    log_action "✓ menutrojan berhasil diperbarui"
-else
-    log_error "Gagal memperbarui menutrojan"
-fi
-
-log_action "Mengunduh dan memperbarui file menushadowsocks..."
-if curl -fsSL -o /usr/bin/menushadowsocks "${GITHUB_BASE}/project/menushadowsocks"; then
-    chmod +x /usr/bin/menushadowsocks
-    log_action "✓ menushadowsocks berhasil diperbarui"
-else
-    log_error "Gagal memperbarui menushadowsocks"
-fi
-
-log_action "Mengunduh dan memperbarui file menussh..."
-if curl -fsSL -o /usr/bin/menussh "${GITHUB_BASE}/project/menussh"; then
-    chmod +x /usr/bin/menussh
-    log_action "✓ menussh berhasil diperbarui"
-else
-    log_error "Gagal memperbarui menussh"
-fi
-log_action "Mengunduh dan memperbarui file fst manager..."
-if curl -fsSL -o /usr/bin/fst "${GITHUB_BASE}/project/fst"; then
-    chmod +x /usr/bin/fst
-    log_action "✓ fst manager berhasil diperbarui"
-else
-    log_error "Gagal memperbarui fst manager"
-fi
-
-
+# Update fst-api panel
 log_action "Mengunduh dan memperbarui file api..."
 if curl -fsSL -o /usr/local/fst-panel/fst-api.py "${GITHUB_BASE}/fodder/fst-api.py"; then
     log_action "✓ api berhasil diperbarui"
@@ -229,37 +131,19 @@ fi
 systemctl daemon-reload
 systemctl restart fst-api
 
-# Array file yang diupdate
-
-declare -A updated_files=(
-    ["/usr/bin/checkvmess"]="checkvmess"
-    ["/usr/bin/checkvless"]="checkvless"
-    ["/usr/bin/checktrojan"]="checktrojan"
-    ["/usr/bin/checkshadowsocks"]="checkshadowsocks"
-    ["/usr/bin/checkssh"]="checkssh"
-    ["/usr/bin/dellvmess"]="dellvmess"
-    ["/usr/bin/dellvless"]="dellvless"
-    ["/usr/bin/delltrojan"]="delltrojan"
-    ["/usr/bin/dellshadowsocks"]="dellshadowsocks"
-    ["/usr/bin/dellssh"]="dellssh"
-    ["/usr/bin/renewvmess"]="renewvmess"
-    ["/usr/bin/renewvless"]="renewvless"
-    ["/usr/bin/renewtrojan"]="renewtrojan"
-    ["/usr/bin/renewssh"]="renewssh"
-    ["/usr/bin/menu"]="menu"
-    ["/usr/bin/fst"]="fst"
-    ["/usr/bin/menuvmess"]="menuvmess"
-    ["/usr/bin/menuvless"]="menuvless"
-    ["/usr/bin/menutrojan"]="menutrojan"
-    ["/usr/bin/menushadowsocks"]="menushadowsocks"
-    ["/usr/bin/menussh"]="menussh"
-)
-
-for file in "${!updated_files[@]}"; do
-    if [[ -f "$file" ]]; then
-        log_action "✓ ${updated_files[$file]}: OK"
+# Verifikasi semua file hasil update
+for name in "${USR_BIN_FILES[@]}"; do
+    if [[ -s "/usr/bin/${name}" ]]; then
+        log_action "✓ ${name}: OK"
     else
-        log_error "✗ ${updated_files[$file]}: MISSING"
+        log_error "✗ ${name}: MISSING"
+    fi
+done
+for dest in "${!USR_LOCAL_BIN_FILES[@]}"; do
+    if [[ -s "/usr/local/bin/${dest}" ]]; then
+        log_action "✓ ${dest}: OK"
+    else
+        log_error "✗ ${dest}: MISSING"
     fi
 done
 
