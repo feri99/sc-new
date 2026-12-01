@@ -17,6 +17,7 @@ LOG=/var/log/autofix.log
 STATE=/run/autofix
 CEK_ONLY=0
 [ "$1" = "--cek" ] && CEK_ONLY=1
+GITHUB_BASE="https://raw.githubusercontent.com/feri99/sc-new/refs/heads/main"
 mkdir -p "$STATE"
 
 # ---- lapisan tampilan: kotak 73 kolom (selaras menu utama & features) ----
@@ -36,7 +37,7 @@ padto() {
 polos() { printf '%s' "$1" | sed -e 's/\x1b\[[0-9;]*m//g' -e 's/\\e\[[0-9;]*m//g'; }
 cetak_bungkus() { # cetak teks polos sebagai baris-baris kotak (tanpa log)
     local seg row
-    printf '%s' "$1" | LC_ALL=C.UTF-8 fold -s -w 69 | while IFS= read -r seg; do
+    printf '%s\n' "$1" | LC_ALL=C.UTF-8 fold -s -w 69 | while IFS= read -r seg || [ -n "$seg" ]; do
         row=$(padto 69 "$seg")
         echo -e "${green}║${neutral} $row ${green}║${neutral}"
     done
@@ -177,6 +178,59 @@ perbaiki_cert() {
     return 1
 }
 
+
+# ---------- unduh ulang dari repo script (hanya file kode murni, TANPA akun/domain) ----------
+url_unduh() {
+    case "$1" in
+        fst-api) echo "${GITHUB_BASE}/fodder/fst-api.py" ;;
+        ws) echo "${GITHUB_BASE}/fodder/websocket/ws.py" ;;
+        *) echo "" ;;
+    esac
+}
+
+unduh_perbaiki() {
+    local unit=$1 f url tmp
+    f=$(file_config "$unit")
+    url=$(url_unduh "$unit")
+    [ -z "$url" ] && return 1
+    tmp=$(mktemp)
+    if curl -fsSL -o "$tmp" "$url" && [ -s "$tmp" ] && ! tes_file "$unit" "$tmp" | grep -qiE "error|fail|invalid|emerg|unexpected|denied"; then
+        [ -e "$f" ] && cp -a "$f" "$f.autofix-rusak-$(date +%H%M%S)" 2>/dev/null
+        cat "$tmp" > "$f"
+        rm -f "$tmp"
+        baris_teks "  -> eksekusi: $f diunduh ulang dari repo script dan lolos tes"
+        return 0
+    fi
+    rm -f "$tmp"
+    return 1
+}
+
+# ---------- panduan perbaikan manual (ditampilkan bila perbaikan otomatis tidak bisa) ----------
+panduan_manual() {
+    local unit=$1 f=$2
+    baris_teks "  -> PANDUAN PERBAIKAN MANUAL untuk $unit (file: $f):"
+    case "$unit" in
+        vmess@config|vless@config|trojan@config|shadowsocks@config)
+            baris_teks "     1. File ini berisi akun & domain server ini — TIDAK bisa diganti mentah dari repo."
+            baris_teks "     2. Pulihkan dari backup config server ini / salin dari server lain yang sejenis."
+            baris_teks "     3. Template dasar: repo folder VMess-VLESS-Trojan+Websocket+gRPC (wajib disesuaikan domain + akun), lalu: systemctl restart $unit" ;;
+        haproxy)
+            baris_teks "     1. Pulihkan dari backup /etc/haproxy/*.bak* atau salin dari server lain yang sejenis."
+            baris_teks "     2. Template repo fodder/Haproxy/haproxy.cfg hanya acuan — versi live bisa berbeda (aturan tambahan hilang kalau diganti mentah)."
+            baris_teks "     3. Sesudah diperbaiki tes dulu: haproxy -c -f /etc/haproxy/haproxy.cfg" ;;
+        nginx)
+            baris_teks "     1. Pulihkan dari backup atau salin dari server lain yang sejenis."
+            baris_teks "     2. Template repo: fodder/nginx/nginx.conf + fodder/nginx/xray.conf."
+            baris_teks "     3. Sesudah diperbaiki tes dulu: nginx -t" ;;
+        fst-api|ws)
+            baris_teks "     1. Unduh manual dari repo script: $(url_unduh "$unit")"
+            baris_teks "     2. Simpan ke $f, lalu: systemctl restart $unit" ;;
+        *)
+            baris_teks "     1. Lihat error lengkapnya: journalctl -u $unit -n 50"
+            baris_teks "     2. Pulihkan file dari backup server, atau install ulang komponen ini dari repo script." ;;
+    esac
+}
+
 # ---------- diagnosis + eksekusi untuk satu layanan yang masih error ----------
 diagnosis_eksekusi() {
     local unit=$1 f out jrnl sebab ditangani=1
@@ -203,7 +257,11 @@ $jrnl"
             baris_teks "  -> eksekusi: config dipulihkan dari backup $bak"
             return 0
         fi
-        baris_teks "  -> diagnosis: file config $f hilang/kosong dan TIDAK ada backup — perlu dibuat ulang manual"
+        baris_teks "  -> diagnosis: file config $f hilang/kosong dan TIDAK ada backup lokal"
+        if unduh_perbaiki "$unit"; then
+            return 0
+        fi
+        panduan_manual "$unit" "$f"
         return 1
     fi
 
@@ -221,7 +279,11 @@ $jrnl"
             fi
         fi
         baris_teks "  -> diagnosis: config error — $(echo "$out" | grep -iE 'error|fail|invalid|emerg|unexpected' | head -1)"
-        baris_teks "  -> tidak ada backup config yang lolos tes — perlu perbaikan manual pada $f"
+        if unduh_perbaiki "$unit"; then
+            return 0
+        fi
+        baris_teks "  -> tidak ada backup config yang lolos tes, dan file tidak termasuk yang bisa diunduh ulang"
+        panduan_manual "$unit" "$f"
         return 1
     fi
 
@@ -287,6 +349,10 @@ for unit in $LAYANAN; do
     if [ $CEK_ONLY = 1 ]; then
         if { [ "$unit" = "nginx" ] || [ "$unit" = "haproxy" ]; } && ! cert_sehat; then
             baris_teks "  -> (cek) sertifikat terdeteksi tidak valid"
+        fi
+        fcek=$(file_config "$unit")
+        if [ -n "$fcek" ] && [ ! -s "$fcek" ]; then
+            baris_teks "  -> (cek) file $fcek hilang/kosong — akan dipulihkan dari backup / unduh ulang dari repo"
         fi
         hint=$(tes_config "$unit" | grep -iE "error|fail|invalid|emerg|unexpected" | head -1)
         [ -n "$hint" ] && baris_teks "  -> (cek) config: $hint"
