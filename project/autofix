@@ -1,0 +1,278 @@
+#!/bin/bash
+# autofix — diagnosis & perbaikan otomatis semua layanan FST
+#
+# Alur per layanan yang error:
+#   1. Coba restart biasa dulu.
+#   2. Kalau masih belum normal -> diagnosis penyebabnya (sertifikat rusak,
+#      config error, port bentrok, disk penuh, file hilang, dll),
+#      lalu eksekusi perbaikan yang sesuai dan restart lagi.
+#   3. Yang tidak bisa diperbaiki otomatis dilaporkan apa adanya (penyebab +
+#      pesan error aslinya), supaya gampang dicek manual.
+#
+# Pakai:  autofix          diagnosis + perbaikan, laporan lengkap
+#         autofix --cek    diagnosis saja, tanpa mengubah apa pun
+# Log:    /var/log/autofix.log  (maks 3 tindakan per layanan per 10 menit)
+
+LOG=/var/log/autofix.log
+STATE=/run/autofix
+CEK_ONLY=0
+[ "$1" = "--cek" ] && CEK_ONLY=1
+mkdir -p "$STATE"
+
+# unit|label — urutan penting: nginx sebelum haproxy (perbaikan cert menyentuh dua-duanya)
+LAYANAN="nginx haproxy vmess@config vless@config trojan@config shadowsocks@config dropbear ssh ws squid fst-api xray udp badvpn limitip limitquota"
+
+ucap() { echo "$1"; echo "[$(date '+%Y-%m-%d %H:%M:%S')] $1" >> "$LOG"; }
+
+file_config() {
+    case "$1" in
+        nginx) echo /etc/nginx/nginx.conf ;;
+        haproxy) echo /etc/haproxy/haproxy.cfg ;;
+        vmess@config) echo /etc/xray/vmess/config.json ;;
+        vless@config) echo /etc/xray/vless/config.json ;;
+        trojan@config) echo /etc/xray/trojan/config.json ;;
+        shadowsocks@config) echo /etc/xray/shadowsocks/config.json ;;
+        squid) echo /etc/squid/squid.conf ;;
+        fst-api) echo /usr/local/fst-panel/fst-api.py ;;
+        ws) echo /usr/bin/ws.py ;;
+        *) echo "" ;;
+    esac
+}
+
+tes_file() { # tes satu file config (untuk config aktif maupun file backup)
+    local unit=$1 f=$2
+    case "$unit" in
+        haproxy) haproxy -c -f "$f" 2>&1 ;;
+        vmess@config|vless@config|trojan@config|shadowsocks@config) /usr/local/bin/xray run -test -config "$f" 2>&1 ;;
+        squid) squid -k parse -f "$f" 2>&1 ;;
+        fst-api|ws) python3 -m py_compile "$f" 2>&1 ;;
+        *) echo "" ;;
+    esac
+}
+
+tes_config() { # tes config aktif; kosong = tidak ada tes untuk layanan ini
+    local unit=$1 f
+    f=$(file_config "$unit")
+    [ -z "$f" ] && { echo ""; return 0; }
+    if [ "$unit" = "nginx" ]; then nginx -t 2>&1; return $?; fi
+    if [ "$unit" = "ssh" ]; then /usr/sbin/sshd -t 2>&1; return $?; fi
+    tes_file "$unit" "$f"
+}
+
+port_layanan() {
+    case "$1" in
+        nginx) echo "80 1010 1013 10020" ;;
+        haproxy) echo "80 443 8080" ;;
+        dropbear) echo "109 143" ;;
+        ssh) echo "22 2222 2223" ;;
+        squid) echo "8880" ;;
+        fst-api) echo "10019" ;;
+        ws) echo "10015" ;;
+        *) echo "" ;;
+    esac
+}
+
+aktif() { systemctl is-active --quiet "$1"; }
+
+sehat() { # aktif (+ panel wajib menjawab HTTP 200)
+    aktif "$1" || return 1
+    if [ "$1" = "fst-api" ]; then
+        [ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 http://127.0.0.1:10019/health)" = "200" ] || return 1
+    fi
+    return 0
+}
+
+boleh_tindak() { # maks 3 tindakan per layanan per 10 menit
+    local f="$STATE/$1.stamps" now=$(date +%s) n=0 t
+    touch "$f"
+    while read -r t; do
+        if [ -n "$t" ] && [ $((now - t)) -lt 600 ]; then n=$((n + 1)); fi
+    done < "$f"
+    [ "$n" -lt 3 ]
+}
+
+catat_tindak() {
+    local f="$STATE/$1.stamps" now=$(date +%s)
+    echo "$now" >> "$f"
+    awk -v n="$now" '$1 > n - 600' "$f" > "$f.tmp" && mv "$f.tmp" "$f"
+}
+
+restart_layanan() {
+    systemctl reset-failed "$1" 2>/dev/null
+    systemctl restart "$1" 2>/dev/null
+    sleep 2
+}
+
+# ---------- perbaikan sertifikat (penyebab klasik nginx/haproxy mati) ----------
+cert_sehat() {
+    local crt=/etc/xray/xray.crt key=/etc/xray/xray.key pem=/etc/haproxy/yha.pem
+    [ -s "$crt" ] && grep -q "BEGIN CERTIFICATE" "$crt" || return 1
+    openssl x509 -in "$crt" -noout -checkend 0 >/dev/null 2>&1 || return 1
+    [ -s "$key" ] && openssl pkey -in "$key" -noout >/dev/null 2>&1 || return 1
+    [ -s "$pem" ] && grep -q "BEGIN CERTIFICATE" "$pem" && grep -q "PRIVATE KEY" "$pem" || return 1
+    return 0
+}
+
+perbaiki_cert() {
+    local domain ts bk
+    domain=$(head -n1 /etc/xray/domain 2>/dev/null | tr -d '[:space:]')
+    [ -z "$domain" ] && { ucap "  -> eksekusi cert GAGAL: /etc/xray/domain kosong"; return 1; }
+    ts=$(date +%Y%m%d%H%M%S); bk=/root/autofix-cert-bak-$ts
+    mkdir -p "$bk"
+    cp -a /etc/xray/xray.crt /etc/xray/xray.key /etc/haproxy/yha.pem "$bk/" 2>/dev/null
+    systemctl stop nginx haproxy 2>/dev/null
+    sleep 1
+    export HOME=/root
+    if ~/.acme.sh/acme.sh --issue -d "$domain" --standalone --force >> "$LOG" 2>&1 \
+       && ~/.acme.sh/acme.sh --installcert -d "$domain" --fullchainpath /etc/xray/xray.crt --keypath /etc/xray/xray.key >> "$LOG" 2>&1 \
+       && grep -q "BEGIN CERTIFICATE" /etc/xray/xray.crt; then
+        cat /etc/xray/xray.crt /etc/xray/xray.key > /etc/haproxy/yha.pem
+        systemctl reset-failed nginx haproxy 2>/dev/null
+        ucap "  -> eksekusi: sertifikat diterbitkan ulang untuk $domain (exp baru: $(openssl x509 -in /etc/xray/xray.crt -noout -enddate | cut -d= -f2))"
+        return 0
+    fi
+    cp -a "$bk/xray.crt" "$bk/xray.key" /etc/xray/ 2>/dev/null
+    cp -a "$bk/yha.pem" /etc/haproxy/ 2>/dev/null
+    systemctl reset-failed nginx haproxy 2>/dev/null
+    ucap "  -> eksekusi cert GAGAL (acme error, detail di log) — cert lama dipulihkan dari $bk"
+    return 1
+}
+
+# ---------- diagnosis + eksekusi untuk satu layanan yang masih error ----------
+diagnosis_eksekusi() {
+    local unit=$1 f out jrnl sebab ditangani=1
+    f=$(file_config "$unit")
+    out=$(tes_config "$unit")
+    jrnl=$(journalctl -u "$unit" -n 40 --no-pager -o cat 2>/dev/null | grep -iE "error|fail|denied|no such|already in use|certificate|ssl|emerg|invalid|no space|panic" | tail -5)
+    sebab="$out
+$jrnl"
+
+    # 1) Sertifikat rusak/kosong/kedaluwarsa (penyebab nginx & haproxy mati bersamaan)
+    if { [ "$unit" = "nginx" ] || [ "$unit" = "haproxy" ]; } && ! cert_sehat; then
+        ucap "  -> diagnosis: sertifikat rusak/kosong/kedaluwarsa (xray.crt / yha.pem tidak valid)"
+        perbaiki_cert
+        return $?
+    fi
+
+    # 2) File config hilang / kosong -> pulihkan dari backup terbaru di folder yang sama
+    if [ -n "$f" ] && [ ! -s "$f" ]; then
+        local bak
+        bak=$(ls -t "$f".bak* 2>/dev/null | head -1)
+        if [ -n "$bak" ]; then
+            ucap "  -> diagnosis: file config $f hilang/kosong"
+            cp -a "$bak" "$f"
+            ucap "  -> eksekusi: config dipulihkan dari backup $bak"
+            return 0
+        fi
+        ucap "  -> diagnosis: file config $f hilang/kosong dan TIDAK ada backup — perlu dibuat ulang manual"
+        return 1
+    fi
+
+    # 3) Config error -> kalau ada backup yang lolos tes config, pakai itu
+    if [ -n "$f" ] && [ -n "$out" ] && echo "$out" | grep -qiE "error|fail|invalid|emerg|unexpected|cannot|denied"; then
+        local bak2
+        bak2=$(ls -t "$f".bak* 2>/dev/null | head -1)
+        if [ -n "$bak2" ] && [ "$unit" != "nginx" ] && [ "$unit" != "ssh" ]; then
+            if ! tes_file "$unit" "$bak2" | grep -qiE "error|fail|invalid|emerg|unexpected|denied"; then
+                cp -a "$f" "$f.autofix-rusak-$(date +%H%M%S)" 2>/dev/null
+                cp -a "$bak2" "$f"
+                ucap "  -> diagnosis: config error — $(echo "$out" | grep -iE 'error|fail|invalid|emerg|unexpected' | head -1)"
+                ucap "  -> eksekusi: config diganti backup yang lolos tes ($bak2); config rusak disimpan sebagai $f.autofix-rusak-*"
+                return 0
+            fi
+        fi
+        ucap "  -> diagnosis: config error — $(echo "$out" | grep -iE 'error|fail|invalid|emerg|unexpected' | head -1)"
+        ucap "  -> tidak ada backup config yang lolos tes — perlu perbaikan manual pada $f"
+        return 1
+    fi
+
+    # 4) Port bentrok: proses lain menempati port layanan ini
+    if echo "$sebab" | grep -qiE "already in use|cannot bind|failed to bind|EADDRINUSE"; then
+        local p pid mainpid dibunuh=0
+        mainpid=$(systemctl show "$unit" -p MainPID --value 2>/dev/null)
+        for p in $(port_layanan "$unit"); do
+            pid=$(ss -tlnp 2>/dev/null | grep -E ":$p " | grep -oE "pid=[0-9]+" | head -1 | cut -d= -f2)
+            if [ -n "$pid" ] && [ "$pid" != "$mainpid" ]; then
+                ucap "  -> diagnosis: port $p dipakai proses lain (PID $pid: $(cat /proc/$pid/comm 2>/dev/null))"
+                kill "$pid" 2>/dev/null && dibunuh=1
+                ucap "  -> eksekusi: proses PID $pid dimatikan"
+            fi
+        done
+        [ "$dibunuh" = "1" ] && return 0
+    fi
+
+    # 5) Disk penuh -> bersihkan jurnal & log raksasa
+    if echo "$sebab" | grep -qi "no space" || [ "$(df --output=pcent / | tail -1 | tr -dc '0-9')" -ge 98 ]; then
+        ucap "  -> diagnosis: disk penuh ($(df -h / | tail -1 | awk '{print $5}') terpakai)"
+        journalctl --vacuum-size=100M >> "$LOG" 2>&1
+        find /var/log -name "*.log" -size +200M -exec truncate -s 50M {} \; 2>/dev/null
+        ucap "  -> eksekusi: jurnal dibersihkan (vacuum 100M) + log >200MB dipangkas; disk sekarang $(df -h / | tail -1 | awk '{print $5}') terpakai"
+        return 0
+    fi
+
+    # 6) Host key Dropbear hilang -> buat ulang
+    if [ "$unit" = "dropbear" ] && [ ! -s /etc/dropbear/dropbear_rsa_host_key ]; then
+        ucap "  -> diagnosis: host key dropbear hilang"
+        dropbearkey -t rsa -f /etc/dropbear/dropbear_rsa_host_key >> "$LOG" 2>&1
+        dropbearkey -t ecdsa -f /etc/dropbear/dropbear_ecdsa_host_key >> "$LOG" 2>&1
+        dropbearkey -t ed25519 -f /etc/dropbear/dropbear_ed25519_host_key >> "$LOG" 2>&1
+        ucap "  -> eksekusi: host key dropbear dibuat ulang"
+        return 0
+    fi
+
+    # 7) Tidak ketemu penyebab spesifik -> tampilkan bukti error terakhirnya
+    ucap "  -> diagnosis: penyebab spesifik tidak terdeteksi otomatis. Bukti terakhir:"
+    echo "$sebab" | grep -v '^$' | head -4 | while read -r l; do ucap "     | $l"; done
+    return 1
+}
+
+# ---------- alur utama ----------
+ucap "=== autofix $(date '+%Y-%m-%d %H:%M:%S') mode=$([ $CEK_ONLY = 1 ] && echo cek-saja || echo perbaiki) ==="
+ada_error=0
+for unit in $LAYANAN; do
+    systemctl cat "$unit" >/dev/null 2>&1 || continue   # unit tidak terpasang di server ini
+    if sehat "$unit"; then
+        ucap "[OK] $unit — normal"
+        continue
+    fi
+    ada_error=1
+    ucap "[ERROR] $unit — $(systemctl is-active "$unit" 2>/dev/null)"
+    if [ $CEK_ONLY = 1 ]; then
+        if { [ "$unit" = "nginx" ] || [ "$unit" = "haproxy" ]; } && ! cert_sehat; then
+            ucap "  -> (cek) sertifikat terdeteksi tidak valid"
+        fi
+        hint=$(tes_config "$unit" | grep -iE "error|fail|invalid|emerg|unexpected" | head -1)
+        [ -n "$hint" ] && ucap "  -> (cek) config: $hint"
+        continue
+    fi
+
+    if ! boleh_tindak "$unit"; then
+        ucap "  -> tindakan DIBATASI (sudah 3x dalam 10 menit) — perlu cek manual: systemctl status $unit"
+        continue
+    fi
+
+    # Tahap 1: restart biasa dulu
+    catat_tindak "$unit"
+    restart_layanan "$unit"
+    if sehat "$unit"; then
+        ucap "  -> restart biasa: BERHASIL, normal lagi"
+        continue
+    fi
+    ucap "  -> restart biasa: masih error, lanjut diagnosis..."
+
+    # Tahap 2: diagnosis penyebab + eksekusi perbaikan, lalu restart lagi
+    if ! boleh_tindak "$unit"; then
+        ucap "  -> diagnosis dilewati (batas tindakan tercapai) — perlu cek manual"
+        continue
+    fi
+    catat_tindak "$unit"
+    diagnosis_eksekusi "$unit"
+    restart_layanan "$unit"
+    if sehat "$unit"; then
+        ucap "  -> hasil akhir: NORMAL lagi setelah perbaikan"
+    else
+        ucap "  -> hasil akhir: MASIH ERROR — perlu cek manual: systemctl status $unit / journalctl -u $unit"
+    fi
+done
+[ $ada_error = 0 ] && ucap "Semua layanan normal."
+exit 0

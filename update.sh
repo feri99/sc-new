@@ -67,7 +67,7 @@ update_file() {
 # Semua perintah di /usr/bin (sumber: project/<nama>, sama seperti daftar di menu.sh)
 USR_BIN_FILES=(
     addshadowsocks addssh addtrojan addvless addvmess
-    autokill backuprestore backuprestore.js
+    autokill autofix backuprestore backuprestore.js
     checkshadowsocks checkssh checktrojan checkvless checkvmess
     dellshadowsocks dellssh delltrojan dellvless dellvmess
     exp exp-warning features fst

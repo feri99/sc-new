@@ -18,6 +18,7 @@ wget -q -O addtrojan "https://raw.githubusercontent.com/feri99/sc-new/refs/heads
 wget -q -O addvless "https://raw.githubusercontent.com/feri99/sc-new/refs/heads/main/project/addvless"
 wget -q -O addvmess "https://raw.githubusercontent.com/feri99/sc-new/refs/heads/main/project/addvmess"
 wget -q -O autokill "https://raw.githubusercontent.com/feri99/sc-new/refs/heads/main/project/autokill"
+wget -q -O autofix "https://raw.githubusercontent.com/feri99/sc-new/refs/heads/main/project/autofix"
 wget -q -O backuprestore "https://raw.githubusercontent.com/feri99/sc-new/refs/heads/main/project/backuprestore"
 wget -q -O backuprestore.js "https://raw.githubusercontent.com/feri99/sc-new/refs/heads/main/project/backuprestore.js"
 
@@ -69,6 +70,7 @@ chmod +x addvless
 chmod +x addvmess
 
 chmod +x autokill
+chmod +x autofix
 chmod +x backuprestore
 chmod +x backuprestore.js
 
