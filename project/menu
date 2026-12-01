@@ -169,18 +169,33 @@ display_menu
 # Display menu function
 display_menu() {
     clear
+    # padto: cetak teks + spasi sampai lebar terlihat tertentu (kode warna diabaikan)
+    padto() {
+        local w=$1; shift
+        local s="$*"
+        local n=$(printf '%s' "$s" | sed -e 's/\x1b\[[0-9;]*m//g' -e 's/\\e\[[0-9;]*m//g' | wc -m)
+        printf '%s' "$s"
+        if [ "$n" -lt "$w" ]; then printf '%*s' $((w - n)) ''; fi
+    }
     
     
     echo -e "${green}╔═══════════════════════════════════════════════════════════════════════╗${neutral}"
     echo -e "${green}║                            INFORMASI SISTEM                           ║${neutral}"
     echo -e "${green}╠═══════════════════════════════════════════════════════════════════════╣${neutral}"
-    echo -e "    ${white}SISTEM    : $(grep -w PRETTY_NAME /etc/os-release | cut -d= -f2 | tr -d '"' | head -c25)${neutral}"
-    echo -e "    ${white}RAM       : $(free -m | awk 'NR==2 {printf "%s / %s MB", $3, $2}')${neutral}"
-    echo -e "    ${white}UPTIME    : $(uptime -p 2>/dev/null | cut -d ' ' -f 2-4 | head -c25)${neutral}"
-    echo -e "    ${white}CPU CORE  : $(nproc 2>/dev/null || echo "N/A") Core${neutral}"
-    echo -e "    ${white}ISP       : $(curl -s ipinfo.io/org 2>/dev/null | cut -d ' ' -f 2-3 | head -c25)${neutral}"
-    echo -e "    ${white}IP PUBLIK : $(curl -s ipv4.icanhazip.com 2>/dev/null || echo "Unable to detect")${neutral}"
-    echo -e "    ${white}DOMAIN    : $(head -n1 /etc/xray/domain 2>/dev/null | head -c25)${neutral}"
+    os_name=$(grep -w PRETTY_NAME /etc/os-release | cut -d= -f2 | tr -d '"' | head -c25)
+    ram_info=$(free -m | awk 'NR==2 {printf "%s / %s MB", $3, $2}')
+    uptime_info=$(uptime -p 2>/dev/null | cut -d ' ' -f 2-4 | head -c25)
+    cpu_info="$(nproc 2>/dev/null || echo "N/A") Core"
+    isp_info=$(curl -s ipinfo.io/org 2>/dev/null | cut -d ' ' -f 2-3 | head -c25)
+    ip_info=$(curl -s ipv4.icanhazip.com 2>/dev/null || echo "Unable to detect")
+    domain_info=$(head -n1 /etc/xray/domain 2>/dev/null | head -c25)
+    echo -e "${green}║${neutral}$(padto 71 "    ${white}SISTEM    : ${os_name}${neutral}")${green}║${neutral}"
+    echo -e "${green}║${neutral}$(padto 71 "    ${white}RAM       : ${ram_info}${neutral}")${green}║${neutral}"
+    echo -e "${green}║${neutral}$(padto 71 "    ${white}UPTIME    : ${uptime_info}${neutral}")${green}║${neutral}"
+    echo -e "${green}║${neutral}$(padto 71 "    ${white}CPU CORE  : ${cpu_info}${neutral}")${green}║${neutral}"
+    echo -e "${green}║${neutral}$(padto 71 "    ${white}ISP       : ${isp_info}${neutral}")${green}║${neutral}"
+    echo -e "${green}║${neutral}$(padto 71 "    ${white}IP PUBLIK : ${ip_info}${neutral}")${green}║${neutral}"
+    echo -e "${green}║${neutral}$(padto 71 "    ${white}DOMAIN    : ${domain_info}${neutral}")${green}║${neutral}"
     echo -e "${green}╚═══════════════════════════════════════════════════════════════════════╝${neutral}"
     echo -e ""
 
@@ -206,9 +221,9 @@ display_menu() {
             need_setup_msg="${yellow}Bot notifikasi belum lengkap. Gunakan menu [6] untuk konfigurasi.${neutral}"
         fi
     fi
-    echo -e "               ${white}BOT Token : ${bot_token_status}${neutral}  ║  ${white}CHAT ID : ${chat_id_status}${neutral}"
-    if [ -n "   ${need_setup_msg}" ]; then
-        echo -e "   ${need_setup_msg}"
+    echo -e "${green}║${neutral}$(padto 35 "   ${white}BOT Token : ${bot_token_status}")${green}║${neutral}$(padto 35 "   ${white}CHAT ID : ${chat_id_status}")${green}║${neutral}"
+    if [ -n "${need_setup_msg}" ]; then
+        echo -e "${green}║${neutral}$(padto 71 "   ${need_setup_msg}")${green}║${neutral}"
     fi
     echo -e "${green}╚═══════════════════════════════════════════════════════════════════════╝${neutral}"
     echo -e ""
@@ -217,36 +232,35 @@ display_menu() {
     echo -e "${cyan}╔═══════════════════════════════════════════════════════════════════════╗${neutral}"
     echo -e "${cyan}║                            STATUS LAYANAN                             ║${neutral}"
     echo -e "${cyan}╠═══════════════════════════════════════════════════════════════════════╣${neutral}"
-    echo -e "           ${white}NGINX   : $(cek_status nginx)   ║  SSH/OVPN	: $(cek_status ssh)     ║  DROPBEAR : $(cek_status dropbear)"
-    echo -e "           ${white}HAPROXY : $(cek_status haproxy)   ║  XRAY	: $(cek_status vmess@config)"
+    echo -e "${cyan}║${neutral}$(padto 23 " ${white}NGINX   : $(cek_status nginx)")${cyan}║${neutral}$(padto 23 " ${white}SSH/OVPN : $(cek_status ssh)")${cyan}║${neutral}$(padto 23 " ${white}DROPBEAR : $(cek_status dropbear)")${cyan}║${neutral}"
+    echo -e "${cyan}║${neutral}$(padto 35 " ${white}HAPROXY : $(cek_status haproxy)")${cyan}║${neutral}$(padto 35 " ${white}XRAY     : $(cek_status vmess@config)")${cyan}║${neutral}"
     echo -e "${cyan}╚═══════════════════════════════════════════════════════════════════════╝${neutral}"
     echo -e ""
 
     echo -e "${blue}╔═══════════════════════════════════════════════════════════════════════╗${neutral}"
     echo -e "${blue}║                             JUMLAH AKUN                               ║${neutral}"
     echo -e "${blue}╠═══════════════════════════════════════════════════════════════════════╣${neutral}"
-    echo -e "       SSH/OPENVPN : ${yellow}$(printf "%2s" "$ssh")${neutral} Akun    ║    SHADOWSOCKS : ${yellow}$(printf "%2s" "$ss")${neutral} Akun"
-    echo -e "       VMESS XRAY  : ${yellow}$(printf "%2s" "$vm")${neutral} Akun    ║    TROJAN XRAY : ${yellow}$(printf "%2s" "$tr")${neutral} Akun"
-    echo -e "       VLESS XRAY  : ${yellow}$(printf "%2s" "$vl")${neutral} Akun    ║"
+    echo -e "${blue}║${neutral}$(padto 35 "   ${white}SSH/OPENVPN : ${yellow}$(printf "%2s" "$ssh")${neutral} Akun")${blue}║${neutral}$(padto 35 "   ${white}SHADOWSOCKS : ${yellow}$(printf "%2s" "$ss")${neutral} Akun")${blue}║${neutral}"
+    echo -e "${blue}║${neutral}$(padto 35 "   ${white}VMESS XRAY  : ${yellow}$(printf "%2s" "$vm")${neutral} Akun")${blue}║${neutral}$(padto 35 "   ${white}TROJAN XRAY : ${yellow}$(printf "%2s" "$tr")${neutral} Akun")${blue}║${neutral}"
+    echo -e "${blue}║${neutral}$(padto 35 "   ${white}VLESS XRAY  : ${yellow}$(printf "%2s" "$vl")${neutral} Akun")${blue}║${neutral}$(padto 35 "")${blue}║${neutral}"
     echo -e "${blue}╚═══════════════════════════════════════════════════════════════════════╝${neutral}"
     echo -e ""
     
     echo -e "${magenta}╔═══════════════════════════════════════════════════════════════════════╗${neutral}"
     echo -e "${magenta}║                              MENU UTAMA                               ║${neutral}"
     echo -e "${magenta}╠═══════════════════════════════════════════════════════════════════════╣${neutral}"
+    echo -e "${magenta}║${neutral}$(padto 35 "   ${green}[1]${neutral} Kelola SSH/OpenVPN")${magenta}║${neutral}$(padto 35 "   ${green}[5]${neutral} Kelola Shadowsocks")${magenta}║${neutral}"
+    echo -e "${magenta}║${neutral}$(padto 35 "   ${green}[2]${neutral} Kelola VMess")${magenta}║${neutral}$(padto 35 "   ${green}[6]${neutral} Setup Bot Notifikasi")${magenta}║${neutral}"
+    echo -e "${magenta}║${neutral}$(padto 35 "   ${green}[3]${neutral} Kelola VLess")${magenta}║${neutral}$(padto 35 "   ${green}[7]${neutral} Menu FST API MANAGER")${magenta}║${neutral}"
+    echo -e "${magenta}║${neutral}$(padto 35 "   ${green}[4]${neutral} Kelola Trojan")${magenta}║${neutral}$(padto 35 "   ${green}[8]${neutral} Menu Features")${magenta}║${neutral}"
+    echo -e "${magenta}║${neutral}$(padto 35 "   ${green}[9]${neutral} MENU UPDATE.")${magenta}║${neutral}$(padto 35 "")${magenta}║${neutral}"
     echo -e ""
-    echo -e "       ${green}[1]${neutral} Kelola SSH/OpenVPN    ║     ${green}[5]${neutral} Kelola Shadowsocks"
-    echo -e "       ${green}[2]${neutral} Kelola VMess          ║     ${green}[6]${neutral} Setup Bot Notifikasi"
-    echo -e "       ${green}[3]${neutral} Kelola VLess          ║     ${green}[7]${neutral} Menu FST API MANAGER"
-    echo -e "       ${green}[4]${neutral} Kelola Trojan         ║     ${green}[8]${neutral} Menu Features"
-    echo -e "       ${green}[9]${neutral} MENU UPDATE.          ║     "
-    echo -e ""
-    echo -e "                          ${red}[x]${neutral} Keluar dari Panel"
+    echo -e "${magenta}║${neutral}$(padto 71 "   ${red}[x]${neutral} Keluar dari Panel")${magenta}║${neutral}"
     echo -e "${magenta}╚═══════════════════════════════════════════════════════════════════════╝${neutral}"
     echo -e ""
     
     echo -e "${gray}╔═══════════════════════════════════════════════════════════════════════╗${neutral}"
-    echo -e "  ══════════    ${green}Versi:${neutral} 1.0.1   ║   ${green}Developer:${neutral} FST${neutral}    ═══════════"
+    echo -e "${gray}║${neutral}$(padto 35 "   ${green}Versi:${neutral} 1.0.1")${gray}║${neutral}$(padto 35 "   ${green}Developer:${neutral} FST")${gray}║${neutral}"
     echo -e "${gray}╚═══════════════════════════════════════════════════════════════════════╝${neutral}"
     echo -e ""
     
