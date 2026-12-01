@@ -173,7 +173,7 @@ display_menu() {
     padto() {
         local w=$1; shift
         local s="$*"
-        local n=$(printf '%s' "$s" | sed -e 's/\x1b\[[0-9;]*m//g' -e 's/\\e\[[0-9;]*m//g' | wc -m)
+        local n=$(printf '%s' "$s" | sed -e 's/\x1b\[[0-9;]*m//g' -e 's/\\e\[[0-9;]*m//g' | LC_ALL=C.UTF-8 wc -m)
         printf '%s' "$s"
         if [ "$n" -lt "$w" ]; then printf '%*s' $((w - n)) ''; fi
     }

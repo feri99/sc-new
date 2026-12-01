@@ -19,6 +19,45 @@ CEK_ONLY=0
 [ "$1" = "--cek" ] && CEK_ONLY=1
 mkdir -p "$STATE"
 
+# ---- lapisan tampilan: kotak 73 kolom (selaras menu utama & features) ----
+green="\e[38;5;87m"
+red="\e[38;5;196m"
+yellow="\e[38;5;226m"
+white="\e[38;5;15m"
+bold="\e[1m"
+neutral="\e[0m"
+padto() {
+    local w=$1; shift
+    local s="$*"
+    local n=$(printf '%s' "$s" | sed -e 's/\x1b\[[0-9;]*m//g' -e 's/\\e\[[0-9;]*m//g' | LC_ALL=C.UTF-8 wc -m)
+    printf '%s' "$s"
+    if [ "$n" -lt "$w" ]; then printf '%*s' $((w - n)) ''; fi
+}
+polos() { printf '%s' "$1" | sed -e 's/\x1b\[[0-9;]*m//g' -e 's/\\e\[[0-9;]*m//g'; }
+cetak_bungkus() { # cetak teks polos sebagai baris-baris kotak (tanpa log)
+    local seg row
+    printf '%s' "$1" | LC_ALL=C.UTF-8 fold -s -w 69 | while IFS= read -r seg; do
+        row=$(padto 69 "$seg")
+        echo -e "${green}║${neutral} $row ${green}║${neutral}"
+    done
+}
+baris_warna() { # satu baris kotak, teks boleh berwarna; kalau kepanjangan dibungkus polos
+    local plain row
+    plain=$(polos "$1")
+    echo "[$(date '+%Y-%m-%d %H:%M:%S')] $plain" >> "$LOG"
+    if [ "$(printf '%s' "$plain" | LC_ALL=C.UTF-8 wc -m)" -gt 69 ]; then
+        cetak_bungkus "$plain"
+        return
+    fi
+    row=$(padto 69 "$1")
+    echo -e "${green}║${neutral} $row ${green}║${neutral}"
+}
+baris_teks() { # teks polos panjang -> dibungkus jadi baris-baris kotak
+    echo "[$(date '+%Y-%m-%d %H:%M:%S')] $1" >> "$LOG"
+    cetak_bungkus "$1"
+}
+
+
 # unit|label — urutan penting: nginx sebelum haproxy (perbaikan cert menyentuh dua-duanya)
 LAYANAN="nginx haproxy vmess@config vless@config trojan@config shadowsocks@config dropbear ssh ws squid fst-api xray udp badvpn limitip limitquota"
 
@@ -116,7 +155,7 @@ cert_sehat() {
 perbaiki_cert() {
     local domain ts bk
     domain=$(head -n1 /etc/xray/domain 2>/dev/null | tr -d '[:space:]')
-    [ -z "$domain" ] && { ucap "  -> eksekusi cert GAGAL: /etc/xray/domain kosong"; return 1; }
+    [ -z "$domain" ] && { baris_teks "  -> eksekusi cert GAGAL: /etc/xray/domain kosong"; return 1; }
     ts=$(date +%Y%m%d%H%M%S); bk=/root/autofix-cert-bak-$ts
     mkdir -p "$bk"
     cp -a /etc/xray/xray.crt /etc/xray/xray.key /etc/haproxy/yha.pem "$bk/" 2>/dev/null
@@ -128,13 +167,13 @@ perbaiki_cert() {
        && grep -q "BEGIN CERTIFICATE" /etc/xray/xray.crt; then
         cat /etc/xray/xray.crt /etc/xray/xray.key > /etc/haproxy/yha.pem
         systemctl reset-failed nginx haproxy 2>/dev/null
-        ucap "  -> eksekusi: sertifikat diterbitkan ulang untuk $domain (exp baru: $(openssl x509 -in /etc/xray/xray.crt -noout -enddate | cut -d= -f2))"
+        baris_teks "  -> eksekusi: sertifikat diterbitkan ulang untuk $domain (exp baru: $(openssl x509 -in /etc/xray/xray.crt -noout -enddate | cut -d= -f2))"
         return 0
     fi
     cp -a "$bk/xray.crt" "$bk/xray.key" /etc/xray/ 2>/dev/null
     cp -a "$bk/yha.pem" /etc/haproxy/ 2>/dev/null
     systemctl reset-failed nginx haproxy 2>/dev/null
-    ucap "  -> eksekusi cert GAGAL (acme error, detail di log) — cert lama dipulihkan dari $bk"
+    baris_teks "  -> eksekusi cert GAGAL (acme error, detail di log) — cert lama dipulihkan dari $bk"
     return 1
 }
 
@@ -149,7 +188,7 @@ $jrnl"
 
     # 1) Sertifikat rusak/kosong/kedaluwarsa (penyebab nginx & haproxy mati bersamaan)
     if { [ "$unit" = "nginx" ] || [ "$unit" = "haproxy" ]; } && ! cert_sehat; then
-        ucap "  -> diagnosis: sertifikat rusak/kosong/kedaluwarsa (xray.crt / yha.pem tidak valid)"
+        baris_teks "  -> diagnosis: sertifikat rusak/kosong/kedaluwarsa (xray.crt / yha.pem tidak valid)"
         perbaiki_cert
         return $?
     fi
@@ -159,12 +198,12 @@ $jrnl"
         local bak
         bak=$(ls -t "$f".bak* 2>/dev/null | head -1)
         if [ -n "$bak" ]; then
-            ucap "  -> diagnosis: file config $f hilang/kosong"
+            baris_teks "  -> diagnosis: file config $f hilang/kosong"
             cp -a "$bak" "$f"
-            ucap "  -> eksekusi: config dipulihkan dari backup $bak"
+            baris_teks "  -> eksekusi: config dipulihkan dari backup $bak"
             return 0
         fi
-        ucap "  -> diagnosis: file config $f hilang/kosong dan TIDAK ada backup — perlu dibuat ulang manual"
+        baris_teks "  -> diagnosis: file config $f hilang/kosong dan TIDAK ada backup — perlu dibuat ulang manual"
         return 1
     fi
 
@@ -176,13 +215,13 @@ $jrnl"
             if ! tes_file "$unit" "$bak2" | grep -qiE "error|fail|invalid|emerg|unexpected|denied"; then
                 cp -a "$f" "$f.autofix-rusak-$(date +%H%M%S)" 2>/dev/null
                 cp -a "$bak2" "$f"
-                ucap "  -> diagnosis: config error — $(echo "$out" | grep -iE 'error|fail|invalid|emerg|unexpected' | head -1)"
-                ucap "  -> eksekusi: config diganti backup yang lolos tes ($bak2); config rusak disimpan sebagai $f.autofix-rusak-*"
+                baris_teks "  -> diagnosis: config error — $(echo "$out" | grep -iE 'error|fail|invalid|emerg|unexpected' | head -1)"
+                baris_teks "  -> eksekusi: config diganti backup yang lolos tes ($bak2); config rusak disimpan sebagai $f.autofix-rusak-*"
                 return 0
             fi
         fi
-        ucap "  -> diagnosis: config error — $(echo "$out" | grep -iE 'error|fail|invalid|emerg|unexpected' | head -1)"
-        ucap "  -> tidak ada backup config yang lolos tes — perlu perbaikan manual pada $f"
+        baris_teks "  -> diagnosis: config error — $(echo "$out" | grep -iE 'error|fail|invalid|emerg|unexpected' | head -1)"
+        baris_teks "  -> tidak ada backup config yang lolos tes — perlu perbaikan manual pada $f"
         return 1
     fi
 
@@ -193,9 +232,9 @@ $jrnl"
         for p in $(port_layanan "$unit"); do
             pid=$(ss -tlnp 2>/dev/null | grep -E ":$p " | grep -oE "pid=[0-9]+" | head -1 | cut -d= -f2)
             if [ -n "$pid" ] && [ "$pid" != "$mainpid" ]; then
-                ucap "  -> diagnosis: port $p dipakai proses lain (PID $pid: $(cat /proc/$pid/comm 2>/dev/null))"
+                baris_teks "  -> diagnosis: port $p dipakai proses lain (PID $pid: $(cat /proc/$pid/comm 2>/dev/null))"
                 kill "$pid" 2>/dev/null && dibunuh=1
-                ucap "  -> eksekusi: proses PID $pid dimatikan"
+                baris_teks "  -> eksekusi: proses PID $pid dimatikan"
             fi
         done
         [ "$dibunuh" = "1" ] && return 0
@@ -203,51 +242,61 @@ $jrnl"
 
     # 5) Disk penuh -> bersihkan jurnal & log raksasa
     if echo "$sebab" | grep -qi "no space" || [ "$(df --output=pcent / | tail -1 | tr -dc '0-9')" -ge 98 ]; then
-        ucap "  -> diagnosis: disk penuh ($(df -h / | tail -1 | awk '{print $5}') terpakai)"
+        baris_teks "  -> diagnosis: disk penuh ($(df -h / | tail -1 | awk '{print $5}') terpakai)"
         journalctl --vacuum-size=100M >> "$LOG" 2>&1
         find /var/log -name "*.log" -size +200M -exec truncate -s 50M {} \; 2>/dev/null
-        ucap "  -> eksekusi: jurnal dibersihkan (vacuum 100M) + log >200MB dipangkas; disk sekarang $(df -h / | tail -1 | awk '{print $5}') terpakai"
+        baris_teks "  -> eksekusi: jurnal dibersihkan (vacuum 100M) + log >200MB dipangkas; disk sekarang $(df -h / | tail -1 | awk '{print $5}') terpakai"
         return 0
     fi
 
     # 6) Host key Dropbear hilang -> buat ulang
     if [ "$unit" = "dropbear" ] && [ ! -s /etc/dropbear/dropbear_rsa_host_key ]; then
-        ucap "  -> diagnosis: host key dropbear hilang"
+        baris_teks "  -> diagnosis: host key dropbear hilang"
         dropbearkey -t rsa -f /etc/dropbear/dropbear_rsa_host_key >> "$LOG" 2>&1
         dropbearkey -t ecdsa -f /etc/dropbear/dropbear_ecdsa_host_key >> "$LOG" 2>&1
         dropbearkey -t ed25519 -f /etc/dropbear/dropbear_ed25519_host_key >> "$LOG" 2>&1
-        ucap "  -> eksekusi: host key dropbear dibuat ulang"
+        baris_teks "  -> eksekusi: host key dropbear dibuat ulang"
         return 0
     fi
 
     # 7) Tidak ketemu penyebab spesifik -> tampilkan bukti error terakhirnya
-    ucap "  -> diagnosis: penyebab spesifik tidak terdeteksi otomatis. Bukti terakhir:"
-    echo "$sebab" | grep -v '^$' | head -4 | while read -r l; do ucap "     | $l"; done
+    baris_teks "  -> diagnosis: penyebab spesifik tidak terdeteksi otomatis. Bukti terakhir:"
+    echo "$sebab" | grep -v '^$' | head -4 | while read -r l; do baris_teks "     | $l"; done
     return 1
 }
 
 # ---------- alur utama ----------
-ucap "=== autofix $(date '+%Y-%m-%d %H:%M:%S') mode=$([ $CEK_ONLY = 1 ] && echo cek-saja || echo perbaiki) ==="
+echo "[$(date '+%Y-%m-%d %H:%M:%S')] === autofix mulai (mode=$([ $CEK_ONLY = 1 ] && echo cek-saja || echo perbaiki)) ===" >> "$LOG"
+echo -e "${green}╔═══════════════════════════════════════════════════════════════════════╗${neutral}"
+baris_warna "               ${white}${bold}AUTOFIX — DIAGNOSIS & PERBAIKAN LAYANAN${neutral}"
+baris_teks " Mode: $([ $CEK_ONLY = 1 ] && echo 'Cek (diagnosis saja)' || echo 'Perbaiki') · $(date '+%Y-%m-%d %H:%M:%S')"
+echo -e "${green}╠═══════════════════════════════════════════════════════════════════════╣${neutral}"
 ada_error=0
+ok_n=0; fix_n=0; err_n=0
 for unit in $LAYANAN; do
     systemctl cat "$unit" >/dev/null 2>&1 || continue   # unit tidak terpasang di server ini
     if sehat "$unit"; then
-        ucap "[OK] $unit — normal"
+        ok_n=$((ok_n + 1))
+        printf -v baris_unit " ${green}✓${neutral} ${white}%-20s${neutral} : ${green}Normal${neutral}" "$unit"
+        baris_warna "$baris_unit"
         continue
     fi
     ada_error=1
-    ucap "[ERROR] $unit — $(systemctl is-active "$unit" 2>/dev/null)"
+    printf -v baris_unit " ${red}✗${neutral} ${white}%-20s${neutral} : ${red}Error ($(systemctl is-active "$unit" 2>/dev/null))${neutral}" "$unit"
+    baris_warna "$baris_unit"
     if [ $CEK_ONLY = 1 ]; then
         if { [ "$unit" = "nginx" ] || [ "$unit" = "haproxy" ]; } && ! cert_sehat; then
-            ucap "  -> (cek) sertifikat terdeteksi tidak valid"
+            baris_teks "  -> (cek) sertifikat terdeteksi tidak valid"
         fi
         hint=$(tes_config "$unit" | grep -iE "error|fail|invalid|emerg|unexpected" | head -1)
-        [ -n "$hint" ] && ucap "  -> (cek) config: $hint"
+        [ -n "$hint" ] && baris_teks "  -> (cek) config: $hint"
+        err_n=$((err_n + 1))
         continue
     fi
 
     if ! boleh_tindak "$unit"; then
-        ucap "  -> tindakan DIBATASI (sudah 3x dalam 10 menit) — perlu cek manual: systemctl status $unit"
+        baris_teks "  -> tindakan DIBATASI (sudah 3x dalam 10 menit) — perlu cek manual: systemctl status $unit"
+        err_n=$((err_n + 1))
         continue
     fi
 
@@ -255,24 +304,35 @@ for unit in $LAYANAN; do
     catat_tindak "$unit"
     restart_layanan "$unit"
     if sehat "$unit"; then
-        ucap "  -> restart biasa: BERHASIL, normal lagi"
+        baris_teks "  -> restart biasa: BERHASIL, normal lagi"
+        fix_n=$((fix_n + 1))
         continue
     fi
-    ucap "  -> restart biasa: masih error, lanjut diagnosis..."
+    baris_teks "  -> restart biasa: masih error, lanjut diagnosis..."
 
     # Tahap 2: diagnosis penyebab + eksekusi perbaikan, lalu restart lagi
     if ! boleh_tindak "$unit"; then
-        ucap "  -> diagnosis dilewati (batas tindakan tercapai) — perlu cek manual"
+        baris_teks "  -> diagnosis dilewati (batas tindakan tercapai) — perlu cek manual"
+        err_n=$((err_n + 1))
         continue
     fi
     catat_tindak "$unit"
     diagnosis_eksekusi "$unit"
     restart_layanan "$unit"
     if sehat "$unit"; then
-        ucap "  -> hasil akhir: NORMAL lagi setelah perbaikan"
+        baris_teks "  -> hasil akhir: NORMAL lagi setelah perbaikan"
+        fix_n=$((fix_n + 1))
     else
-        ucap "  -> hasil akhir: MASIH ERROR — perlu cek manual: systemctl status $unit / journalctl -u $unit"
+        baris_teks "  -> hasil akhir: MASIH ERROR — perlu cek manual: systemctl status $unit / journalctl -u $unit"
+        err_n=$((err_n + 1))
     fi
 done
-[ $ada_error = 0 ] && ucap "Semua layanan normal."
+echo -e "${green}╠═══════════════════════════════════════════════════════════════════════╣${neutral}"
+if [ $CEK_ONLY = 1 ]; then
+    printf -v ringkasan " Ringkasan (cek): %s normal · %s error · tanpa perubahan" "$ok_n" "$err_n"
+else
+    printf -v ringkasan " Ringkasan: %s normal · %s diperbaiki · %s masih error" "$ok_n" "$fix_n" "$err_n"
+fi
+baris_warna "$ringkasan"
+echo -e "${green}╚═══════════════════════════════════════════════════════════════════════╝${neutral}"
 exit 0
