@@ -1,4 +1,8 @@
 #!/bin/bash
+#
+# upcloud.sh - Installer FST khusus VPS UpCloud.
+# Isi sama persis dengan setup.sh; bedanya hanya blok "KHUSUS UPCLOUD"
+# di bagian akhir: route VPN Gateway UpCloud + login SSH pakai password.
 
 # Color definitions
 green="\e[38;5;82m"
@@ -1483,8 +1487,14 @@ echo -e "${blue}═════════════════════�
 
 
 wget https://raw.githubusercontent.com/feri99/sc-new/refs/heads/main/package-gohide.sh && chmod +x package-gohide.sh && ./package-gohide.sh
-cd 
+cd
 
+# ====================================================================
+# KHUSUS UPCLOUD (blok ini tidak ada di setup.sh)
+# 1. Route agar VPS memakai VPN Gateway UpCloud (fodder/route.sh)
+# 2. Login SSH cukup pakai password: aktifkan PasswordAuthentication
+#    dan PermitRootLogin, restart sshd, lalu tampilkan hasilnya.
+# ====================================================================
 bash <(curl -fsSL https://raw.githubusercontent.com/feri99/sc-new/main/fodder/route.sh)
 
 sed -i 's/PasswordAuthentication no/PasswordAuthentication yes/' /etc/ssh/sshd_config.d/50-cloud-init.conf
@@ -1494,8 +1504,6 @@ systemctl restart sshd
 sshd -T | grep -E 'passwordauthentication|permitrootlogin'
 
 rm -rf *.sh
-
-
 
 clear
 

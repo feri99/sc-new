@@ -1,4 +1,8 @@
 #!/bin/bash
+#
+# setup.sh - Installer FST untuk VPS biasa (non-UpCloud).
+# Untuk VPS UpCloud gunakan upcloud.sh (isinya sama persis, ditambah
+# route VPN Gateway UpCloud + login SSH pakai password).
 
 # Color definitions
 green="\e[38;5;82m"
@@ -1483,10 +1487,9 @@ echo -e "${blue}═════════════════════�
 
 
 wget https://raw.githubusercontent.com/feri99/sc-new/refs/heads/main/package-gohide.sh && chmod +x package-gohide.sh && ./package-gohide.sh
-cd 
+cd
+
 rm -rf *.sh
-
-
 
 clear
 
