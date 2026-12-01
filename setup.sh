@@ -647,9 +647,9 @@ fi
 
 # Download Banner
 if [ -n "$banner_url" ]; then
-    wget -q -O /etc/gerhanatunnel.txt "$banner_url" && chmod +x /etc/gerhanatunnel.txt >/dev/null 2>&1 || echo -e "${red}Failed to download gerhanatunnel.txt${neutral}"
+    wget -q -O /etc/banner.txt "$banner_url" && chmod +x /etc/banner.txt >/dev/null 2>&1 || echo -e "${red}Failed to download banner.txt${neutral}"
 else
-    echo -e "${yellow}banner_url is not set, skipping download of gerhanatunnel.txt${neutral}"
+    echo -e "${yellow}banner_url is not set, skipping download of banner.txt${neutral}"
 fi
 
 # Download Common Password (hanya jika belum ada; jangan timpa konfigurasi bawaan sistem)
