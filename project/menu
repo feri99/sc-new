@@ -233,7 +233,7 @@ display_menu() {
     echo -e "${cyan}║                            STATUS LAYANAN                             ║${neutral}"
     echo -e "${cyan}╠═══════════════════════════════════════════════════════════════════════╣${neutral}"
     echo -e "${cyan}║${neutral}$(padto 23 " ${white}NGINX   : $(cek_status nginx)")${cyan}║${neutral}$(padto 23 " ${white}SSH/OVPN : $(cek_status ssh)")${cyan}║${neutral}$(padto 23 " ${white}DROPBEAR : $(cek_status dropbear)")${cyan}║${neutral}"
-    echo -e "${cyan}║${neutral}$(padto 35 " ${white}HAPROXY : $(cek_status haproxy)")${cyan}║${neutral}$(padto 35 " ${white}XRAY     : $(cek_status vmess@config)")${cyan}║${neutral}"
+    echo -e "${cyan}║${neutral}$(padto 23 " ${white}HAPROXY : $(cek_status haproxy)")${cyan}║${neutral}$(padto 23 " ${white}XRAY    : $(cek_status vmess@config)")${cyan}║${neutral}$(padto 23 " ${white}PANEL   : $(cek_status fst-api)")${cyan}║${neutral}"
     echo -e "${cyan}╚═══════════════════════════════════════════════════════════════════════╝${neutral}"
     echo -e ""
 
