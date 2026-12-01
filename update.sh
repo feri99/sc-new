@@ -113,6 +113,14 @@ declare -A USR_LOCAL_BIN_FILES=(
 )
 
 log_action "Memperbarui helper panel /usr/local/bin (${#USR_LOCAL_BIN_FILES[@]} file)..."
+for cfg in /etc/nginx/nginx.conf /etc/nginx/conf.d/xray.conf /etc/haproxy/haproxy.cfg /usr/bin/ws.py; do
+    if [[ -s "$cfg" ]]; then
+        log_action "✓ $cfg: OK"
+    else
+        log_error "✗ $cfg: MISSING"
+    fi
+done
+
 for dest in "${!USR_LOCAL_BIN_FILES[@]}"; do
     if update_file "${GITHUB_BASE}/project/${USR_LOCAL_BIN_FILES[$dest]}" "/usr/local/bin/${dest}"; then
         log_action "✓ ${dest} berhasil diperbarui"
@@ -130,6 +138,37 @@ else
 fi
 systemctl daemon-reload
 systemctl restart fst-api
+
+# Update config nginx, haproxy, dan ws.py (patch path / dsb untuk install lama)
+# Config lama selalu dibackup dulu (.<nama>.bak-update-<waktu>); hasil download
+# dites dulu — kalau gagal tes, config lama dipulihkan, layanan tidak dibiarkan mati.
+TS_BAK=$(date +%Y%m%d%H%M%S)
+update_config() {
+    local url=$1 dest=$2 tes=$3 svc=$4 tmp
+    tmp=$(mktemp)
+    if ! curl -fsSL -o "$tmp" "$url" || [[ ! -s "$tmp" ]]; then
+        rm -f "$tmp"
+        log_error "Gagal mengunduh config $dest"
+        return 1
+    fi
+    [ -f "$dest" ] && cp -a "$dest" "$dest.bak-update-$TS_BAK"
+    cat "$tmp" > "$dest"
+    chmod +x "$dest"
+    rm -f "$tmp"
+    if [ -n "$tes" ] && ! eval "$tes" >/dev/null 2>&1; then
+        [ -f "$dest.bak-update-$TS_BAK" ] && cp -a "$dest.bak-update-$TS_BAK" "$dest"
+        log_error "Config $dest GAGAL tes — config lama dipulihkan"
+        return 1
+    fi
+    log_action "✓ config $dest berhasil diperbarui (backup: $dest.bak-update-$TS_BAK)"
+    [ -n "$svc" ] && systemctl restart "$svc"
+    return 0
+}
+
+update_config "${GITHUB_BASE}/fodder/nginx/nginx.conf" "/etc/nginx/nginx.conf" "" ""
+update_config "${GITHUB_BASE}/fodder/nginx/xray.conf" "/etc/nginx/conf.d/xray.conf" "nginx -t" "nginx"
+update_config "${GITHUB_BASE}/fodder/websocket/ws.py" "/usr/bin/ws.py" "python3 -m py_compile /usr/bin/ws.py" "ws"
+update_config "${GITHUB_BASE}/fodder/Haproxy/haproxy.cfg" "/etc/haproxy/haproxy.cfg" "haproxy -c -f /etc/haproxy/haproxy.cfg" "haproxy"
 
 # Verifikasi semua file hasil update
 for name in "${USR_BIN_FILES[@]}"; do
