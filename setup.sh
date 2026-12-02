@@ -1103,7 +1103,7 @@ echo "Memeriksa dependensi tampilan menu..."
 # python3-rich ada di repo universe (Ubuntu); aktifkan bila belum ada,
 # lalu segarkan daftar paket apt lebih dulu.
 apt-get update -qq > /dev/null 2>&1 || true
-if ! grep -rqs "universe" /etc/apt/sources.list /etc/apt/sources.list.d/ 2>/dev/null; then
+if grep -q "^ID=ubuntu" /etc/os-release 2>/dev/null && ! grep -rqs "universe" /etc/apt/sources.list /etc/apt/sources.list.d/ 2>/dev/null; then
     apt-get install -y software-properties-common > /dev/null 2>&1 || true
     add-apt-repository -y universe > /dev/null 2>&1 || true
     apt-get update -qq > /dev/null 2>&1 || true
