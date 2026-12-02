@@ -57,8 +57,8 @@ date_list=$(date +"%Y-%m-%d" -d "$data_server")
             dropbear_pids=($(pgrep dropbear))
 
             for ssh_pid in "${ssh_pids[@]}"; do
-                if grep -q "sshd\[$ssh_pid\]" /tmp/login-db-ssh.txt; then
-                    grep "sshd\[$ssh_pid\]" /tmp/login-db-ssh.txt >/tmp/login-db-pid-ssh.txt
+                if grep -qE "sshd(-session)?\[$ssh_pid\]" /tmp/login-db-ssh.txt; then
+                    grep -E "sshd(-session)?\[$ssh_pid\]" /tmp/login-db-ssh.txt >/tmp/login-db-pid-ssh.txt
                     ssh_user=$(grep -oP '(?<=for )\w+' /tmp/login-db-pid-ssh.txt)
                     ssh_ip=$(grep -oP '(?<=from )\d+\.\d+\.\d+\.\d+' /tmp/login-db-pid-ssh.txt)
                     # Only add to file if it matches the requested user
