@@ -1163,7 +1163,7 @@ while (true) {
             break;
         case "8": case "08": passthru("features"); break;
         case "9": case "09":
-            passthru("bash <(curl -fsSL https://raw.githubusercontent.com/feri99/sc-new/main/update.sh)", $rc);
+            passthru("curl -fsSL https://raw.githubusercontent.com/feri99/sc-new/main/update.sh -o /tmp/update.sh && bash /tmp/update.sh", $rc);
             echo ($rc === 0 ? G . "Update selesai." : R . "Update gagal!") . N . "\n";
             tanya("Tekan Enter untuk kembali...");
             break;
