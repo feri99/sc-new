@@ -12,9 +12,9 @@ bold="\e[1m"
 # GitHub repository info
 GITHUB_BASE="https://raw.githubusercontent.com/feri99/sc-new/refs/heads/main"
 
-echo -e "${blue}${bold}═══════════════════════════════════════════════════════════════════════${neutral}"
+echo -e "${blue}${bold}=======================================================================${neutral}"
 echo -e "${blue}${bold}             MENERAPKAN UPDATE TERBARU DARI GITHUB           ${neutral}"
-echo -e "${blue}${bold}═══════════════════════════════════════════════════════════════════════${neutral}"
+echo -e "${blue}${bold}=======================================================================${neutral}"
 echo ""
 
 # Function untuk logging
@@ -32,7 +32,7 @@ log_warning() {
 
 # Animasi loading: spinner + progress bar selama download file.
 # Hanya tampil bila output terminal (TTY); selain itu log biasa per file.
-PUTARAN=('⠋' '⠙' '⠹' '⠸' '⠼' '⠴' '⠦' '⠧' '⠇' '⠏')
+PUTARAN=('|' '/' '-' '\')
 progres() {
     local lebar=28 isi persen bar
     isi=$(( $1 * lebar / $2 ))
@@ -260,9 +260,9 @@ rm -f update.sh
 
 
 echo ""
-echo -e "${green}${bold}═══════════════════════════════════════════════════════════════════════${neutral}"
+echo -e "${green}${bold}=======================================================================${neutral}"
 echo -e "${green}${bold}                    UPDATE LENGKAP BERHASIL DITERAPKAN!                ${neutral}"
-echo -e "${green}${bold}═══════════════════════════════════════════════════════════════════════${neutral}"
+echo -e "${green}${bold}=======================================================================${neutral}"
 echo ""
 echo -e "${yellow}Silakan jalankan perintah ${bold}menu${neutral}${yellow} untuk mengakses menu utama.${neutral}"
 echo ""
