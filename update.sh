@@ -230,7 +230,7 @@ else
     log_action "✓ Verifikasi: semua file hasil update lengkap"
 fi
 
-rm update.sh
+rm -f update.sh
 
 
 echo ""
