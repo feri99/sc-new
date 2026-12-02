@@ -426,6 +426,7 @@ if os.environ.get("TERM", "") in ("", "dumb", "unknown"):
     os.environ["TERM"] = "xterm"
 
 from rich.console import Console
+from rich.text import Text
 from rich.panel import Panel
 from rich.table import Table
 from rich.prompt import Prompt, Confirm
@@ -543,7 +544,7 @@ def tampil():
     tele.add_column()
     tele.add_row(f"BOT Token : {tok}", f"CHAT ID : {cid}")
     if not (vars_.get("bot_token") and vars_.get("telegram_id")):
-        tele.add_row("[yellow]Bot notifikasi belum lengkap. Gunakan menu \\[6] untuk konfigurasi.[/]", "")
+        tele.add_row(Text("Bot notifikasi belum lengkap. Gunakan menu [6] untuk konfigurasi.", style="yellow"), "")
     console.print(Panel(tele, title="[bold]NOTIFIKASI TELEGRAM[/]", border_style="green"))
 
     st = Table(show_header=False, box=None, padding=(0, 1))
@@ -564,12 +565,12 @@ def tampil():
     mn = Table(show_header=False, box=None, padding=(0, 2))
     mn.add_column()
     mn.add_column()
-    mn.add_row("[green]\\[1][/] Kelola SSH/OpenVPN", "[green]\\[5][/] Kelola Shadowsocks")
-    mn.add_row("[green]\\[2][/] Kelola VMess", "[green]\\[6][/] Setup Bot Notifikasi")
-    mn.add_row("[green]\\[3][/] Kelola VLess", "[green]\\[7][/] Menu FST API MANAGER")
-    mn.add_row("[green]\\[4][/] Kelola Trojan", "[green]\\[8][/] Menu Features")
-    mn.add_row("[green]\\[9][/] MENU UPDATE", f"[green]\\[10][/] Pilih Tampilan (aktif: {baca_gaya()})")
-    mn.add_row("[red]\\[x][/] Keluar dari Panel", "")
+    mn.add_row(Text("[1] ", style="green") + Text("Kelola SSH/OpenVPN"), Text("[5] ", style="green") + Text("Kelola Shadowsocks"))
+    mn.add_row(Text("[2] ", style="green") + Text("Kelola VMess"), Text("[6] ", style="green") + Text("Setup Bot Notifikasi"))
+    mn.add_row(Text("[3] ", style="green") + Text("Kelola VLess"), Text("[7] ", style="green") + Text("Menu FST API MANAGER"))
+    mn.add_row(Text("[4] ", style="green") + Text("Kelola Trojan"), Text("[8] ", style="green") + Text("Menu Features"))
+    mn.add_row(Text("[9] ", style="green") + Text("MENU UPDATE"), Text("[10] ", style="green") + Text(f"Pilih Tampilan (aktif: {baca_gaya()})"))
+    mn.add_row(Text("[x] ", style="red") + Text("Keluar dari Panel"), "")
     console.print(Panel(mn, title="[bold]MENU UTAMA[/]", border_style="magenta"))
     console.print("[dim]Versi: 1.0.1    Developer: FST[/]")
 
@@ -591,12 +592,12 @@ def pilih_tampilan():
     daftar = Table(show_header=False, box=None, padding=(0, 2))
     daftar.add_column()
     daftar.add_row(f"Tampilan aktif: [yellow]{cur}[/]")
-    daftar.add_row("[green]\\[1][/] Bash (asli)")
-    daftar.add_row("[green]\\[2][/] Rich (Python)")
-    daftar.add_row("[green]\\[3][/] Dialog (whiptail)")
-    daftar.add_row("[green]\\[4][/] Gum")
-    daftar.add_row("[green]\\[5][/] PHP")
-    daftar.add_row("[red]\\[x][/] Batal")
+    daftar.add_row(Text("[1] ", style="green") + Text("Bash (asli)"))
+    daftar.add_row(Text("[2] ", style="green") + Text("Rich (Python)"))
+    daftar.add_row(Text("[3] ", style="green") + Text("Dialog (whiptail)"))
+    daftar.add_row(Text("[4] ", style="green") + Text("Gum"))
+    daftar.add_row(Text("[5] ", style="green") + Text("PHP"))
+    daftar.add_row(Text("[x] ", style="red") + Text("Batal"))
     console.print(Panel(daftar, title="[bold]PILIH TAMPILAN MENU[/]", border_style="magenta"))
     try:
         pil = Prompt.ask("[yellow]Pilih tampilan[/]", choices=["1", "2", "3", "4", "5", "x", "X"], show_choices=False)

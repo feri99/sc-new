@@ -611,6 +611,7 @@ import os, subprocess
 if os.environ.get("TERM", "") in ("", "dumb", "unknown"):
     os.environ["TERM"] = "xterm"
 from rich.console import Console
+from rich.text import Text
 from rich.panel import Panel
 from rich.table import Table
 from rich.prompt import Prompt
@@ -650,8 +651,8 @@ def main():
         for i in range(half):
             l = left[i]
             r = right[i] if i < len(right) else None
-            tabel.add_row(f"[green]\\[{l[0]}][/] {l[1]}", f"[green]\\[{r[0]}][/] {r[1]}" if r else "")
-        tabel.add_row("[red]\\[x][/] Kembali ke Menu Utama", "")
+            tabel.add_row(Text(f"[{l[0]}] ", style="green") + Text(l[1]), (Text(f"[{r[0]}] ", style="green") + Text(r[1])) if r else "")
+        tabel.add_row(Text("[x] ", style="red") + Text("Kembali ke Menu Utama"), "")
         console.print(Panel(tabel, title="[bold]PILIH MENU[/]", border_style="magenta"))
         try:
             pil = Prompt.ask("[yellow]Pilih menu[/]", choices=KEYS + ["x", "X"], show_choices=False)

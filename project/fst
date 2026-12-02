@@ -281,6 +281,7 @@ import os, subprocess
 if os.environ.get("TERM", "") in ("", "dumb", "unknown"):
     os.environ["TERM"] = "xterm"
 from rich.console import Console
+from rich.text import Text
 from rich.panel import Panel
 from rich.table import Table
 from rich.prompt import Prompt
@@ -309,8 +310,8 @@ def main():
         tabel = Table(show_header=False, box=None, padding=(0, 2))
         tabel.add_column()
         for k, label, _ in OPTIONS:
-            tabel.add_row(f"[green]\\[{k}][/] {label}")
-        tabel.add_row("[red]\\[0][/] Keluar")
+            tabel.add_row(Text("[{k}] ", style="green") + Text(f"{label}"))
+        tabel.add_row(Text("[0] ", style="red") + Text("Keluar"))
         console.print(Panel(tabel, title="[bold]PILIH MENU[/]", border_style="magenta"))
         try:
             pil = Prompt.ask("[yellow]Pilih menu[/]", choices=["1", "2", "3", "4", "5", "0"], show_choices=False)
