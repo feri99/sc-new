@@ -264,6 +264,29 @@ install_ulang() {
     return 1
 }
 
+# ---------- install ulang BINARY xray saja ----------
+# Sengaja TIDAK memakai install-release.sh resmi: skrip itu juga menulis
+# ulang unit systemd + config bawaan /usr/local/etc/xray. Di sini yang
+# diganti hanya binary + geo data; semua config (/etc/xray/*) dan unit
+# layanan FST tidak disentuh sama sekali, jadi tidak ada yang bentrok.
+install_xray_binary() {
+    local tmpd ok=0
+    [ $CEK_ONLY = 1 ] && return 1
+    tmpd=$(mktemp -d)
+    if curl -fsSL -o "$tmpd/xray.zip" --max-time 300 https://github.com/XTLS/Xray-core/releases/latest/download/Xray-linux-64.zip \
+       && python3 -c "import zipfile,sys; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])" "$tmpd/xray.zip" "$tmpd/x" \
+       && [ -f "$tmpd/x/xray" ] && chmod +x "$tmpd/x/xray" && "$tmpd/x/xray" version >/dev/null 2>&1; then
+        [ -e /usr/local/bin/xray ] && cp -a /usr/local/bin/xray "/usr/local/bin/xray.autofix-bak-$(date +%H%M%S)"
+        install -m 755 "$tmpd/x/xray" /usr/local/bin/xray
+        mkdir -p /usr/local/share/xray
+        [ -f "$tmpd/x/geoip.dat" ] && install -m 644 "$tmpd/x/geoip.dat" /usr/local/share/xray/geoip.dat
+        [ -f "$tmpd/x/geosite.dat" ] && install -m 644 "$tmpd/x/geosite.dat" /usr/local/share/xray/geosite.dat
+        ok=1
+    fi
+    rm -rf "$tmpd"
+    [ $ok = 1 ] && /usr/local/bin/xray version >/dev/null 2>&1
+}
+
 # ---------- panduan perbaikan manual (ditampilkan bila perbaikan otomatis tidak bisa) ----------
 panduan_manual() {
     local unit=$1 f=$2
@@ -411,14 +434,11 @@ $jrnl"
         case "$unit" in
             vmess@config|vless@config|trojan@config|shadowsocks@config|xray)
                 baris_teks "  -> diagnosis: binary /usr/local/bin/xray HILANG"
-                xtmp=$(mktemp)
-                if curl -fsSL -o "$xtmp" https://github.com/XTLS/Xray-install/raw/main/install-release.sh \
-                   && bash "$xtmp" install >> "$LOG" 2>&1; then
-                    rm -f "$xtmp"
-                    baris_teks "  -> eksekusi: xray diinstall ulang dari rilis resmi XTLS"
+                if install_xray_binary; then
+                    baris_teks "  -> eksekusi: binary xray diinstall ulang (binary + geo data saja — config & unit TIDAK disentuh)"
                     return 0
                 fi
-                rm -f "$xtmp" ;;
+                baris_teks "  -> eksekusi: unduh binary xray GAGAL (detail di log)" ;;
         esac
     fi
     if install_ulang "$unit"; then
