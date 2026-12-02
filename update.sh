@@ -30,6 +30,17 @@ log_warning() {
     echo -e "${yellow}[WARNING]${neutral} $1"
 }
 
+# Animasi loading: spinner + progress bar selama download file.
+# Hanya tampil bila output terminal (TTY); selain itu log biasa per file.
+PUTARAN=('⠋' '⠙' '⠹' '⠸' '⠼' '⠴' '⠦' '⠧' '⠇' '⠏')
+progres() {
+    local lebar=28 isi persen bar
+    isi=$(( $1 * lebar / $2 ))
+    persen=$(( $1 * 100 / $2 ))
+    bar=$(printf '%*s' "$isi" '' | tr ' ' '█')$(printf '%*s' $((lebar - isi)) '' | tr ' ' '░')
+    printf '\r\e[K  %s [%s] %3d%% (%d/%d) %s' "${PUTARAN[$(( $1 % ${#PUTARAN[@]} ))]}" "$bar" "$persen" "$1" "$2" "$3"
+}
+
 # Pastikan script dijalankan sebagai root
 if [[ $EUID -ne 0 ]]; then
    log_error "Script ini harus dijalankan sebagai root!"
@@ -79,13 +90,24 @@ USR_BIN_FILES=(
 )
 
 log_action "Memperbarui perintah /usr/bin (${#USR_BIN_FILES[@]} file)..."
+no=0; GAGAL=()
 for name in "${USR_BIN_FILES[@]}"; do
+    no=$((no + 1))
     if update_file "${GITHUB_BASE}/project/${name}" "/usr/bin/${name}"; then
-        log_action "✓ ${name} berhasil diperbarui"
+        if [[ -t 1 ]]; then progres "$no" "${#USR_BIN_FILES[@]}" "$name"; else log_action "✓ ${name} berhasil diperbarui"; fi
     else
-        log_error "Gagal memperbarui ${name}"
+        GAGAL+=("$name")
+        if [[ ! -t 1 ]]; then log_error "Gagal memperbarui ${name}"; fi
     fi
 done
+if [[ -t 1 ]]; then
+    printf '\n'
+    if [[ ${#GAGAL[@]} -gt 0 ]]; then
+        for g in "${GAGAL[@]}"; do log_error "Gagal memperbarui ${g}"; done
+    else
+        log_action "✓ Semua ${#USR_BIN_FILES[@]} file /usr/bin berhasil diperbarui"
+    fi
+fi
 
 # Helper panel di /usr/local/bin (sumber project/, nama tujuan memakai tanda hubung,
 # sama seperti daftar di package-gohide.sh)
@@ -121,13 +143,24 @@ for cfg in /etc/nginx/nginx.conf /etc/nginx/conf.d/xray.conf /etc/haproxy/haprox
     fi
 done
 
+no=0; GAGAL=()
 for dest in "${!USR_LOCAL_BIN_FILES[@]}"; do
+    no=$((no + 1))
     if update_file "${GITHUB_BASE}/project/${USR_LOCAL_BIN_FILES[$dest]}" "/usr/local/bin/${dest}"; then
-        log_action "✓ ${dest} berhasil diperbarui"
+        if [[ -t 1 ]]; then progres "$no" "${#USR_LOCAL_BIN_FILES[@]}" "$dest"; else log_action "✓ ${dest} berhasil diperbarui"; fi
     else
-        log_error "Gagal memperbarui ${dest}"
+        GAGAL+=("$dest")
+        if [[ ! -t 1 ]]; then log_error "Gagal memperbarui ${dest}"; fi
     fi
 done
+if [[ -t 1 ]]; then
+    printf '\n'
+    if [[ ${#GAGAL[@]} -gt 0 ]]; then
+        for g in "${GAGAL[@]}"; do log_error "Gagal memperbarui ${g}"; done
+    else
+        log_action "✓ Semua ${#USR_LOCAL_BIN_FILES[@]} file /usr/local/bin berhasil diperbarui"
+    fi
+fi
 
 # Update fst-api panel
 log_action "Mengunduh dan memperbarui file api..."
@@ -170,21 +203,32 @@ update_config "${GITHUB_BASE}/fodder/nginx/xray.conf" "/etc/nginx/conf.d/xray.co
 update_config "${GITHUB_BASE}/fodder/websocket/ws.py" "/usr/bin/ws.py" "python3 -m py_compile /usr/bin/ws.py" "ws"
 update_config "${GITHUB_BASE}/fodder/Haproxy/haproxy.cfg" "/etc/haproxy/haproxy.cfg" "haproxy -c -f /etc/haproxy/haproxy.cfg" "haproxy"
 
+# Dependensi tampilan menu (rich/dialog/gum/php) untuk server yang
+# terpasang sebelum fitur ini ada. Menu tetap jalan dengan tampilan
+# bash bila pemasangan salah satu gagal.
+log_action "Memeriksa dependensi tampilan menu..."
+apt-get install -y whiptail php-cli python3-rich > /dev/null 2>&1 || true
+if ! command -v gum > /dev/null 2>&1; then
+    curl -fsSL https://github.com/charmbracelet/gum/releases/download/v2.0.2/gum_2.0.2_Linux_x86_64.tar.gz -o /tmp/gum.tar.gz > /dev/null 2>&1 && \
+    tar -xzf /tmp/gum.tar.gz -C /tmp > /dev/null 2>&1 && \
+    install -m 755 /tmp/gum_2.0.2_Linux_x86_64/gum /usr/local/bin/gum > /dev/null 2>&1 || true
+    rm -rf /tmp/gum.tar.gz /tmp/gum_2.0.2_Linux_x86_64
+fi
+log_action "✓ Dependensi tampilan menu siap"
+
 # Verifikasi semua file hasil update
+HILANG=()
 for name in "${USR_BIN_FILES[@]}"; do
-    if [[ -s "/usr/bin/${name}" ]]; then
-        log_action "✓ ${name}: OK"
-    else
-        log_error "✗ ${name}: MISSING"
-    fi
+    [[ -s "/usr/bin/${name}" ]] || HILANG+=("/usr/bin/${name}")
 done
 for dest in "${!USR_LOCAL_BIN_FILES[@]}"; do
-    if [[ -s "/usr/local/bin/${dest}" ]]; then
-        log_action "✓ ${dest}: OK"
-    else
-        log_error "✗ ${dest}: MISSING"
-    fi
+    [[ -s "/usr/local/bin/${dest}" ]] || HILANG+=("/usr/local/bin/${dest}")
 done
+if [[ ${#HILANG[@]} -gt 0 ]]; then
+    for h in "${HILANG[@]}"; do log_error "✗ ${h}: MISSING"; done
+else
+    log_action "✓ Verifikasi: semua file hasil update lengkap"
+fi
 
 rm update.sh
 
