@@ -14,14 +14,12 @@
 #
 # Pakai:  autofix          diagnosis + perbaikan, laporan lengkap
 #         autofix --cek    diagnosis saja, tanpa mengubah apa pun
-# Log:    /var/log/autofix.log  (maks 3 tindakan per layanan per 10 menit)
+# Log:    /var/log/autofix.log  (tanpa batas tindakan; flock mencegah proses ganda)
 
 LOG=/var/log/autofix.log
-STATE=/run/autofix
 CEK_ONLY=0
 [ "$1" = "--cek" ] && CEK_ONLY=1
 GITHUB_BASE="https://raw.githubusercontent.com/feri99/sc-new/refs/heads/main"
-mkdir -p "$STATE"
 # cegah dua proses autofix jalan bersamaan (perbaikan berat bisa > 1 menit)
 exec 9>/run/autofix.lock
 flock -n 9 || exit 0
@@ -126,21 +124,6 @@ sehat() { # aktif (+ panel wajib menjawab HTTP 200)
         [ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 http://127.0.0.1:10019/health)" = "200" ] || return 1
     fi
     return 0
-}
-
-boleh_tindak() { # maks 3 tindakan per layanan per 10 menit
-    local f="$STATE/$1.stamps" now=$(date +%s) n=0 t
-    touch "$f"
-    while read -r t; do
-        if [ -n "$t" ] && [ $((now - t)) -lt 600 ]; then n=$((n + 1)); fi
-    done < "$f"
-    [ "$n" -lt 3 ]
-}
-
-catat_tindak() {
-    local f="$STATE/$1.stamps" now=$(date +%s)
-    echo "$now" >> "$f"
-    awk -v n="$now" '$1 > n - 600' "$f" > "$f.tmp" && mv "$f.tmp" "$f"
 }
 
 restart_layanan() {
@@ -323,6 +306,16 @@ $jrnl"
         return $?
     fi
 
+    # 2a) Khusus nginx: config-nya DUA file — salah satu hilang saja sudah
+    # fatal, dan memulihkan satu file saja tidak menyembuhkan apa pun.
+    if [ "$unit" = "nginx" ] && { [ ! -s /etc/nginx/nginx.conf ] || [ ! -s /etc/nginx/conf.d/xray.conf ]; }; then
+        baris_teks "  -> diagnosis: file config nginx ada yang hilang/kosong (nginx.conf / conf.d/xray.conf)"
+        unduh_nginx && return 0
+        install_ulang "$unit" && return 0
+        panduan_manual "$unit" "/etc/nginx/nginx.conf + /etc/nginx/conf.d/xray.conf"
+        return 1
+    fi
+
     # 2) File config hilang / kosong -> pulihkan dari backup terbaru di folder yang sama
     if [ -n "$f" ] && [ ! -s "$f" ]; then
         local bak
@@ -471,14 +464,7 @@ for unit in $LAYANAN; do
         continue
     fi
 
-    if ! boleh_tindak "$unit"; then
-        baris_teks "  -> tindakan DIBATASI (sudah 3x dalam 10 menit) — perlu cek manual: systemctl status $unit"
-        err_n=$((err_n + 1))
-        continue
-    fi
-
     # Tahap 1: restart biasa dulu
-    catat_tindak "$unit"
     restart_layanan "$unit"
     if sehat "$unit"; then
         baris_teks "  -> restart biasa: BERHASIL, normal lagi"
@@ -488,12 +474,6 @@ for unit in $LAYANAN; do
     baris_teks "  -> restart biasa: masih error, lanjut diagnosis..."
 
     # Tahap 2: diagnosis penyebab + eksekusi perbaikan, lalu restart lagi
-    if ! boleh_tindak "$unit"; then
-        baris_teks "  -> diagnosis dilewati (batas tindakan tercapai) — perlu cek manual"
-        err_n=$((err_n + 1))
-        continue
-    fi
-    catat_tindak "$unit"
     diagnosis_eksekusi "$unit"
     restart_layanan "$unit"
     if sehat "$unit"; then
