@@ -112,7 +112,7 @@ tampilkan_info_ssh_dropbear() {
                         fi
                     fi
 
-                    printf "%-16s | %-9s | %-9s | %-5s | %-6s | %b\n" "$user" "$login_ip" "$limit_display" "$status"
+                    printf "%-16s | %-9s | %-9s | %-5s | %-6s | %b\n" "$user" "-" "-" "$login_ip" "$limit_display" "$status"
                     ((total_online++))
                 fi
             done

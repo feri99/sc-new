@@ -71,14 +71,14 @@ check_shadowsocks_user() {
     declare -A last_access_time
     declare -A log_count
 
-    log_file=$(tail -n 150 /var/log/xray/access.log | grep -w "email: ${user}" | grep -v "127.0.0.1")
+    log_file=$(tail -n 150 /var/log/xray/access.log | grep -w "email: ${user}")
     current_time_seconds=$(date +%s.%N)
     log_count[$user]=$(grep -w "email: ${user}" /var/log/xray/access.log | grep -v "127.0.0.1" | wc -l)
 
     while read -r line; do
         if [[ -n ${line} ]]; then
             ((log_count[$user]++))
-            read -r _ access_time ip_address _ <<<"$line"
+            read -r _ access_time _ ip_address _ <<<"$line"
 
             if [[ $ip_address =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+(:([0-9]+))?$ ]]; then
                 ip_address=${ip_address%%:*}

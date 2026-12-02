@@ -36,8 +36,8 @@ convert_size() {
 get_login_count() {
   local user="$1"
   local log_file="$2"
-  local since=$(date -d "-1 minutes" '+%Y/%m/%d %H:%M:%S')
-  awk -v u="$user" -v t="$since" '$0 ~ u && $0 > t && $0 !~ "127.0.0.1" {
+  local since=$(date -d "-5 minutes" '+%Y/%m/%d %H:%M:%S')
+  awk -v u="$user" -v t="$since" '$0 ~ u && $0 > t {
     for(i=1;i<=NF;i++) if($i ~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+:/) {split($i,a,":"); print a[1]}
   }' "$log_file" | sort -u | wc -l
 }
