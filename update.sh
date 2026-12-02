@@ -37,7 +37,7 @@ progres() {
     local lebar=28 isi persen bar
     isi=$(( $1 * lebar / $2 ))
     persen=$(( $1 * 100 / $2 ))
-    bar=$(printf '%*s' "$isi" '' | tr ' ' '═')$(printf '%*s' $((lebar - isi)) '' | tr ' ' '─')
+    bar=$(printf '%*s' "$isi" '' | tr ' ' '#')$(printf '%*s' $((lebar - isi)) '' | tr ' ' '-')
     printf '\r\e[K  %s [%s] %3d%% (%d/%d) %s' "${PUTARAN[$(( $1 % ${#PUTARAN[@]} ))]}" "$bar" "$persen" "$1" "$2" "$3"
 }
 
