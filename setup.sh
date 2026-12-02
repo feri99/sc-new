@@ -1096,6 +1096,45 @@ PATH=/usr/local/sbin:/usr/local/bin:/sbin:/bin:/usr/sbin:/usr/bin
 0 18 * * * root /usr/bin/exp-warning
 EOF
 
+# Dependensi tampilan menu (rich/dialog/gum/php) untuk server yang
+# terpasang sebelum fitur ini ada. Menu tetap jalan dengan tampilan
+# bash bila ada dependensi yang gagal dipasang.
+echo "Memeriksa dependensi tampilan menu..."
+# python3-rich ada di repo universe (Ubuntu); aktifkan bila belum ada,
+# lalu segarkan daftar paket apt lebih dulu.
+apt-get update -qq > /dev/null 2>&1 || true
+if ! grep -rqs "universe" /etc/apt/sources.list /etc/apt/sources.list.d/ 2>/dev/null; then
+    apt-get install -y software-properties-common > /dev/null 2>&1 || true
+    add-apt-repository -y universe > /dev/null 2>&1 || true
+    apt-get update -qq > /dev/null 2>&1 || true
+fi
+# Pasang satu per satu: satu paket gagal tidak menggagalkan yang lain.
+for pkg in whiptail php-cli python3-rich; do
+    dpkg -s "$pkg" > /dev/null 2>&1 || apt-get install -y "$pkg" > /dev/null 2>&1 || echo "Paket $pkg gagal dipasang"
+done
+# rich tetap belum bisa diimpor -> coba pasang lewat pip.
+if ! python3 -c "import rich" > /dev/null 2>&1; then
+    dpkg -s python3-pip > /dev/null 2>&1 || apt-get install -y python3-pip > /dev/null 2>&1 || true
+    pip3 install --break-system-packages rich > /dev/null 2>&1 || pip3 install rich > /dev/null 2>&1 || true
+fi
+if ! command -v gum > /dev/null 2>&1; then
+    curl -fsSL https://github.com/charmbracelet/gum/releases/download/v2.0.2/gum_2.0.2_Linux_x86_64.tar.gz -o /tmp/gum.tar.gz > /dev/null 2>&1 && \
+    tar -xzf /tmp/gum.tar.gz -C /tmp > /dev/null 2>&1 && \
+    install -m 755 /tmp/gum_2.0.2_Linux_x86_64/gum /usr/local/bin/gum > /dev/null 2>&1 || true
+    rm -rf /tmp/gum.tar.gz /tmp/gum_2.0.2_Linux_x86_64
+fi
+# Laporkan hasil akhir per dependensi.
+dep_ok=1
+python3 -c "import rich" > /dev/null 2>&1 || { dep_ok=0; echo "rich belum tersedia"; }
+command -v whiptail > /dev/null 2>&1 || { dep_ok=0; echo "whiptail belum tersedia"; }
+command -v gum > /dev/null 2>&1 || { dep_ok=0; echo "gum belum tersedia"; }
+command -v php > /dev/null 2>&1 || { dep_ok=0; echo "php belum tersedia"; }
+if [[ $dep_ok -eq 1 ]]; then
+    echo "✓ Dependensi tampilan menu siap"
+else
+    echo "Sebagian dependensi belum terpasang; menu tetap jalan dengan tampilan bash"
+fi
+
 cat >/root/.profile <<EOF
 if [ "\$BASH" ]; then
     if [ -f ~/.bashrc ]; then
@@ -1103,15 +1142,6 @@ if [ "\$BASH" ]; then
     fi
 fi
 mesg n || true
-# Dependensi tampilan menu (rich/dialog/gum/php). Menu tetap jalan
-# dengan tampilan bash bila pemasangan salah satu gagal.
-apt-get install -y whiptail php-cli python3-rich > /dev/null 2>&1 || true
-if ! command -v gum > /dev/null 2>&1; then
-    curl -fsSL https://github.com/charmbracelet/gum/releases/download/v2.0.2/gum_2.0.2_Linux_x86_64.tar.gz -o /tmp/gum.tar.gz > /dev/null 2>&1 && \
-    tar -xzf /tmp/gum.tar.gz -C /tmp > /dev/null 2>&1 && \
-    install -m 755 /tmp/gum_2.0.2_Linux_x86_64/gum /usr/local/bin/gum > /dev/null 2>&1 || true
-    rm -rf /tmp/gum.tar.gz /tmp/gum_2.0.2_Linux_x86_64
-fi
 menu
 EOF
 chmod 644 /root/.profile

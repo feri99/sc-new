@@ -205,16 +205,42 @@ update_config "${GITHUB_BASE}/fodder/Haproxy/haproxy.cfg" "/etc/haproxy/haproxy.
 
 # Dependensi tampilan menu (rich/dialog/gum/php) untuk server yang
 # terpasang sebelum fitur ini ada. Menu tetap jalan dengan tampilan
-# bash bila pemasangan salah satu gagal.
+# bash bila ada dependensi yang gagal dipasang.
 log_action "Memeriksa dependensi tampilan menu..."
-apt-get install -y whiptail php-cli python3-rich > /dev/null 2>&1 || true
+# python3-rich ada di repo universe (Ubuntu); aktifkan bila belum ada,
+# lalu segarkan daftar paket apt lebih dulu.
+apt-get update -qq > /dev/null 2>&1 || true
+if ! grep -rqs "universe" /etc/apt/sources.list /etc/apt/sources.list.d/ 2>/dev/null; then
+    apt-get install -y software-properties-common > /dev/null 2>&1 || true
+    add-apt-repository -y universe > /dev/null 2>&1 || true
+    apt-get update -qq > /dev/null 2>&1 || true
+fi
+# Pasang satu per satu: satu paket gagal tidak menggagalkan yang lain.
+for pkg in whiptail php-cli python3-rich; do
+    dpkg -s "$pkg" > /dev/null 2>&1 || apt-get install -y "$pkg" > /dev/null 2>&1 || log_warning "Paket $pkg gagal dipasang"
+done
+# rich tetap belum bisa diimpor -> coba pasang lewat pip.
+if ! python3 -c "import rich" > /dev/null 2>&1; then
+    dpkg -s python3-pip > /dev/null 2>&1 || apt-get install -y python3-pip > /dev/null 2>&1 || true
+    pip3 install --break-system-packages rich > /dev/null 2>&1 || pip3 install rich > /dev/null 2>&1 || true
+fi
 if ! command -v gum > /dev/null 2>&1; then
     curl -fsSL https://github.com/charmbracelet/gum/releases/download/v2.0.2/gum_2.0.2_Linux_x86_64.tar.gz -o /tmp/gum.tar.gz > /dev/null 2>&1 && \
     tar -xzf /tmp/gum.tar.gz -C /tmp > /dev/null 2>&1 && \
     install -m 755 /tmp/gum_2.0.2_Linux_x86_64/gum /usr/local/bin/gum > /dev/null 2>&1 || true
     rm -rf /tmp/gum.tar.gz /tmp/gum_2.0.2_Linux_x86_64
 fi
-log_action "✓ Dependensi tampilan menu siap"
+# Laporkan hasil akhir per dependensi.
+dep_ok=1
+python3 -c "import rich" > /dev/null 2>&1 || { dep_ok=0; log_warning "rich belum tersedia"; }
+command -v whiptail > /dev/null 2>&1 || { dep_ok=0; log_warning "whiptail belum tersedia"; }
+command -v gum > /dev/null 2>&1 || { dep_ok=0; log_warning "gum belum tersedia"; }
+command -v php > /dev/null 2>&1 || { dep_ok=0; log_warning "php belum tersedia"; }
+if [[ $dep_ok -eq 1 ]]; then
+    log_action "✓ Dependensi tampilan menu siap"
+else
+    log_warning "Sebagian dependensi belum terpasang; menu tetap jalan dengan tampilan bash"
+fi
 
 # Verifikasi semua file hasil update
 HILANG=()
