@@ -166,6 +166,39 @@ read -n 1 -s -r -p "Tekan tombol apapun untuk kembali ke menu"
 display_menu
 }
 
+
+pilih_tampilan() {
+    clear
+    local cur=$(cat /etc/fst-menu-style 2>/dev/null || echo bash)
+    echo -e "${magenta}╔═══════════════════════════════════════════════════════════════════════╗${neutral}"
+    echo -e "${magenta}║                           PILIH TAMPILAN MENU                         ║${neutral}"
+    echo -e "${magenta}╠═══════════════════════════════════════════════════════════════════════╣${neutral}"
+    echo -e "${magenta}║${neutral}$(padto 71 "   Tampilan aktif: ${yellow}${cur}${neutral}")${magenta}║${neutral}"
+    echo -e "${magenta}║${neutral}$(padto 71 "   ${green}[1]${neutral} Bash (asli)")${magenta}║${neutral}"
+    echo -e "${magenta}║${neutral}$(padto 71 "   ${green}[2]${neutral} Rich (Python)")${magenta}║${neutral}"
+    echo -e "${magenta}║${neutral}$(padto 71 "   ${green}[3]${neutral} Dialog (whiptail)")${magenta}║${neutral}"
+    echo -e "${magenta}║${neutral}$(padto 71 "   ${green}[4]${neutral} Gum")${magenta}║${neutral}"
+    echo -e "${magenta}║${neutral}$(padto 71 "   ${green}[5]${neutral} PHP")${magenta}║${neutral}"
+    echo -e "${magenta}║${neutral}$(padto 71 "   ${red}[x]${neutral} Batal")${magenta}║${neutral}"
+    echo -e "${magenta}╚═══════════════════════════════════════════════════════════════════════╝${neutral}"
+    echo -ne "${yellow}Pilih tampilan [1-5 atau x]: ${neutral}"
+    read -r pt
+    local s=""
+    case $pt in
+        1) s=bash ;;
+        2) s=rich ;;
+        3) s=dialog ;;
+        4) s=gum ;;
+        5) s=php ;;
+        x|X) display_menu; return ;;
+        *) echo -e "${red}Pilihan tidak valid.${neutral}"; sleep 1; display_menu; return ;;
+    esac
+    echo "$s" > /etc/fst-menu-style
+    echo -e "${green}Tampilan diganti ke: $s — memuat ulang menu...${neutral}"
+    sleep 1
+    exec /usr/bin/menu
+}
+
 # Display menu function
 display_menu() {
     clear
@@ -186,7 +219,7 @@ display_menu() {
     ram_info=$(free -m | awk 'NR==2 {printf "%s / %s MB", $3, $2}')
     uptime_info=$(uptime -p 2>/dev/null | cut -d ' ' -f 2-4 | head -c25)
     cpu_info="$(nproc 2>/dev/null || echo "N/A") Core"
-    isp_info=$(curl -s ipinfo.io/org 2>/dev/null | cut -d ' ' -f 2-3 | head -c25)
+    isp_info=$(curl -s "http://ip-api.com/line?fields=org,isp" 2>/dev/null | awk 'NF{print; exit}' | head -c25)
     ip_info=$(curl -s ipv4.icanhazip.com 2>/dev/null || echo "Unable to detect")
     domain_info=$(head -n1 /etc/xray/domain 2>/dev/null | head -c25)
     echo -e "${green}║${neutral}$(padto 71 "    ${white}SISTEM    : ${os_name}${neutral}")${green}║${neutral}"
@@ -253,7 +286,8 @@ display_menu() {
     echo -e "${magenta}║${neutral}$(padto 35 "   ${green}[2]${neutral} Kelola VMess")${magenta}║${neutral}$(padto 35 "   ${green}[6]${neutral} Setup Bot Notifikasi")${magenta}║${neutral}"
     echo -e "${magenta}║${neutral}$(padto 35 "   ${green}[3]${neutral} Kelola VLess")${magenta}║${neutral}$(padto 35 "   ${green}[7]${neutral} Menu FST API MANAGER")${magenta}║${neutral}"
     echo -e "${magenta}║${neutral}$(padto 35 "   ${green}[4]${neutral} Kelola Trojan")${magenta}║${neutral}$(padto 35 "   ${green}[8]${neutral} Menu Features")${magenta}║${neutral}"
-    echo -e "${magenta}║${neutral}$(padto 35 "   ${green}[9]${neutral} MENU UPDATE.")${magenta}║${neutral}$(padto 35 "")${magenta}║${neutral}"
+    gaya_aktif=$(cat /etc/fst-menu-style 2>/dev/null || echo bash)
+    echo -e "${magenta}║${neutral}$(padto 35 "   ${green}[9]${neutral} MENU UPDATE.")${magenta}║${neutral}$(padto 35 "   ${green}[10]${neutral} Pilih Tampilan (${yellow}${gaya_aktif}${neutral})")${magenta}║${neutral}"
     echo -e ""
     echo -e "${magenta}║${neutral}$(padto 71 "   ${red}[x]${neutral} Keluar dari Panel")${magenta}║${neutral}"
     echo -e "${magenta}╚═══════════════════════════════════════════════════════════════════════╝${neutral}"
@@ -264,11 +298,14 @@ display_menu() {
     echo -e "${gray}╚═══════════════════════════════════════════════════════════════════════╝${neutral}"
     echo -e ""
     
-    echo -ne "${yellow}Pilih menu [1-8 atau x]: ${neutral}"
+    echo -ne "${yellow}Pilih menu [1-10 atau x]: ${neutral}"
     read choice
     
     echo -e ""
     case $choice in
+        10)
+            pilih_tampilan
+            ;;
         1 | 01) 
             echo -e "${cyan}Membuka menu SSH/OpenVPN...${neutral}"
             menussh 
@@ -355,4 +392,788 @@ display_menu
     esac
 }
 
+
+# ===== PEMILIH TAMPILAN (satu file) =====
+SELF="/usr/bin/menu"
+ambil_bagian() { sed -n "/^# ===BAGIAN-$1===#\$/,/^# ===AKHIR-$1===#\$/p" "$SELF" | sed '1d;$d'; }
+clear 2>/dev/null || true
+printf '\033[3J\033[H\033[2J'
+gaya_menu=$(cat /etc/fst-menu-style 2>/dev/null || echo bash)
+if [ "$gaya_menu" = "rich" ] && python3 -c "import rich" 2>/dev/null; then
+    exec python3 <(ambil_bagian RICH)
+elif [ "$gaya_menu" = "dialog" ] && command -v whiptail >/dev/null 2>&1; then
+    exec bash <(ambil_bagian DIALOG)
+elif [ "$gaya_menu" = "gum" ] && command -v gum >/dev/null 2>&1; then
+    exec bash <(ambil_bagian GUM)
+elif [ "$gaya_menu" = "php" ] && command -v php >/dev/null 2>&1; then
+    exec php <(ambil_bagian PHP)
+fi
+if [ "$gaya_menu" != "bash" ]; then
+    echo "Tampilan '$gaya_menu' belum bisa dipakai di server ini (dependensi belum terpasang) - memakai tampilan bash."
+    sleep 2
+fi
 display_menu
+exit 0
+# ===BAGIAN-RICH===#
+#!/usr/bin/env python3
+# ============================================================
+#  MENU UTAMA FST VPN PANEL — versi RICH penuh (buat tes)
+#  Menu lain: menu (bash asli), menu-dialog (whiptail)
+# ============================================================
+import os, re, subprocess, sys, json, time, urllib.request
+
+if os.environ.get("TERM", "") in ("", "dumb", "unknown"):
+    os.environ["TERM"] = "xterm"
+
+from rich.console import Console
+from rich.panel import Panel
+from rich.table import Table
+from rich.prompt import Prompt, Confirm
+from rich.progress import Progress, SpinnerColumn, TextColumn
+
+console = Console()
+
+def sh(cmd, timeout=10):
+    try:
+        return subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=timeout).stdout.strip()
+    except Exception:
+        return ""
+
+def aktif(svc):
+    return subprocess.run(["systemctl", "is-active", "--quiet", svc]).returncode == 0
+
+def hitung_db(path):
+    try:
+        with open(path, errors="replace") as f:
+            return sum(1 for line in f if line.startswith("###"))
+    except FileNotFoundError:
+        return 0
+
+def baca_vars():
+    data = {}
+    try:
+        with open("/root/.vars", errors="replace") as f:
+            for line in f:
+                m = re.match(r'\s*(\w+)\s*=\s*"(.*)"\s*$', line)
+                if m:
+                    data[m.group(1)] = m.group(2)
+    except FileNotFoundError:
+        pass
+    return data
+
+def info_sistem():
+    os_name = sh("grep -w PRETTY_NAME /etc/os-release | cut -d= -f2 | tr -d '\"'")[:25]
+    ram = sh("free -m | awk 'NR==2 {printf \"%s / %s MB\", $3, $2}'")
+    uptime = sh("uptime -p | cut -d' ' -f2-4")[:25]
+    cpu = sh("nproc") or "N/A"
+    ip = sh("curl -s --max-time 6 ipv4.icanhazip.com", timeout=8) or "Unable to detect"
+    isp = ""
+    try:
+        with urllib.request.urlopen("http://ip-api.com/json/?fields=status,isp,org", timeout=6) as r:
+            d = json.loads(r.read().decode())
+            isp = (d.get("org") or d.get("isp") or "")[:25]
+    except Exception:
+        isp = ""
+    domain = ""
+    try:
+        domain = open("/etc/xray/domain").readline().strip()[:25]
+    except FileNotFoundError:
+        pass
+    return os_name, ram, uptime, cpu + " Core", isp, ip, domain
+
+def setup_bot():
+    vars_ = baca_vars()
+    if vars_.get("bot_token") or vars_.get("telegram_id"):
+        token = vars_.get("bot_token", "")
+        masked = (token[:10] + "***" + token[-10:]) if len(token) > 20 else ("Aktif" if token else "Tidak tersedia")
+        console.print(Panel(f"Bot Token : {masked}\nChat ID   : {vars_.get('telegram_id') or 'Tidak tersedia'}",
+                            title="[bold]KONFIGURASI SAAT INI[/]", border_style="cyan"))
+        if not Confirm.ask("Ganti konfigurasi yang sudah ada?", default=False):
+            return
+    token = Prompt.ask("Masukkan Token Bot Telegram Anda").strip()
+    chat_id = Prompt.ask("Masukkan Chat ID Telegram Anda").strip()
+    if not token or not chat_id:
+        console.print("[red]Token bot atau Chat ID tidak boleh kosong.[/]")
+        time.sleep(2)
+        return
+    if os.path.exists("/root/.vars"):
+        ts = sh("date +%Y%m%d_%H%M%S")
+        subprocess.run(["cp", "/root/.vars", f"/root/.vars.backup.{ts}"])
+    with open("/root/.vars", "w") as f:
+        f.write(f'bot_token="{token}"\ntelegram_id="{chat_id}"\n')
+    subprocess.run(["systemctl", "restart", "limitip"], capture_output=True)
+    console.print("[green]✓ Token bot dan Chat ID berhasil disimpan di /root/.vars[/]")
+    console.print("[green]✓ Service limitip telah direstart[/]")
+    try:
+        Prompt.ask("Tekan Enter untuk kembali", choices=[""], show_choices=False, default="")
+    except (EOFError, KeyboardInterrupt):
+        pass
+
+def status_str(ok):
+    return "[green]● ON[/]" if ok else "[red]● OFF[/]"
+
+def tampil():
+    console.clear()
+    with Progress(SpinnerColumn(style="orange1"), TextColumn("[progress.description]{task.description}"), transient=True, console=console) as p:
+        p.add_task("Memuat informasi sistem...", total=None)
+        os_name, ram, uptime, cpu, isp, ip, domain = info_sistem()
+        vars_ = baca_vars()
+        svc = {nama: aktif(unit) for nama, unit in [
+            ("NGINX", "nginx"), ("SSH/OVPN", "ssh"), ("DROPBEAR", "dropbear"),
+            ("HAPROXY", "haproxy"), ("XRAY", "vmess@config"), ("PANEL", "fst-api")]}
+        akun = {
+            "SSH": hitung_db("/etc/ssh/.ssh.db"),
+            "VMESS": hitung_db("/etc/xray/vmess/.vmess.db"),
+            "VLESS": hitung_db("/etc/xray/vless/.vless.db"),
+            "TROJAN": hitung_db("/etc/xray/trojan/.trojan.db"),
+            "SS": hitung_db("/etc/xray/shadowsocks/.shadowsocks.db"),
+        }
+    info = Table(show_header=False, box=None, padding=(0, 2))
+    info.add_column(style="bold white")
+    info.add_column()
+    for k, v in [("SISTEM", os_name), ("RAM", ram), ("UPTIME", uptime), ("CPU CORE", cpu),
+                 ("ISP", isp), ("IP PUBLIK", ip), ("DOMAIN", domain)]:
+        info.add_row(k, v)
+    console.print(Panel(info, title="[bold]INFORMASI SISTEM[/]", border_style="green"))
+
+    tok = "[green]Aktif[/]" if vars_.get("bot_token") else "[red]Tidak Aktif[/]"
+    cid = "[green]Aktif[/]" if vars_.get("telegram_id") else "[red]Tidak Aktif[/]"
+    tele = Table(show_header=False, box=None, padding=(0, 2))
+    tele.add_column()
+    tele.add_column()
+    tele.add_row(f"BOT Token : {tok}", f"CHAT ID : {cid}")
+    if not (vars_.get("bot_token") and vars_.get("telegram_id")):
+        tele.add_row("[yellow]Bot notifikasi belum lengkap. Gunakan menu \\[6] untuk konfigurasi.[/]", "")
+    console.print(Panel(tele, title="[bold]NOTIFIKASI TELEGRAM[/]", border_style="green"))
+
+    st = Table(show_header=False, box=None, padding=(0, 1))
+    for _ in range(6):
+        st.add_column()
+    st.add_row("NGINX", status_str(svc["NGINX"]), "SSH/OVPN", status_str(svc["SSH/OVPN"]), "DROPBEAR", status_str(svc["DROPBEAR"]))
+    st.add_row("HAPROXY", status_str(svc["HAPROXY"]), "XRAY", status_str(svc["XRAY"]), "PANEL", status_str(svc["PANEL"]))
+    console.print(Panel(st, title="[bold]STATUS LAYANAN[/]", border_style="cyan"))
+
+    ak = Table(show_header=False, box=None, padding=(0, 2))
+    ak.add_column()
+    ak.add_column()
+    ak.add_row(f"SSH/OPENVPN : [yellow]{akun['SSH']}[/] Akun", f"SHADOWSOCKS : [yellow]{akun['SS']}[/] Akun")
+    ak.add_row(f"VMESS XRAY  : [yellow]{akun['VMESS']}[/] Akun", f"TROJAN XRAY : [yellow]{akun['TROJAN']}[/] Akun")
+    ak.add_row(f"VLESS XRAY  : [yellow]{akun['VLESS']}[/] Akun", "")
+    console.print(Panel(ak, title="[bold]JUMLAH AKUN[/]", border_style="blue"))
+
+    mn = Table(show_header=False, box=None, padding=(0, 2))
+    mn.add_column()
+    mn.add_column()
+    mn.add_row("[green]\\[1][/] Kelola SSH/OpenVPN", "[green]\\[5][/] Kelola Shadowsocks")
+    mn.add_row("[green]\\[2][/] Kelola VMess", "[green]\\[6][/] Setup Bot Notifikasi")
+    mn.add_row("[green]\\[3][/] Kelola VLess", "[green]\\[7][/] Menu FST API MANAGER")
+    mn.add_row("[green]\\[4][/] Kelola Trojan", "[green]\\[8][/] Menu Features")
+    mn.add_row("[green]\\[9][/] MENU UPDATE", f"[green]\\[10][/] Pilih Tampilan (aktif: {baca_gaya()})")
+    mn.add_row("[red]\\[x][/] Keluar dari Panel", "")
+    console.print(Panel(mn, title="[bold]MENU UTAMA[/]", border_style="magenta"))
+    console.print("[dim]Versi: 1.0.1    Developer: FST[/]")
+
+def selamat_tinggal():
+    console.print(Panel(
+        "Terima kasih telah menggunakan\n[bold]FST VPN PANEL[/]\n\n"
+        "Telegram: https://t.me/FST\n\n"
+        "Ketik [yellow]menu[/] untuk membuka panel kembali (tampilan mengikuti pilihanmu)",
+        title="[bold]Sampai Jumpa[/]", border_style="green"))
+
+def baca_gaya():
+    try:
+        return open("/etc/fst-menu-style").read().strip() or "bash"
+    except FileNotFoundError:
+        return "bash"
+
+def pilih_tampilan():
+    cur = baca_gaya()
+    daftar = Table(show_header=False, box=None, padding=(0, 2))
+    daftar.add_column()
+    daftar.add_row(f"Tampilan aktif: [yellow]{cur}[/]")
+    daftar.add_row("[green]\\[1][/] Bash (asli)")
+    daftar.add_row("[green]\\[2][/] Rich (Python)")
+    daftar.add_row("[green]\\[3][/] Dialog (whiptail)")
+    daftar.add_row("[green]\\[4][/] Gum")
+    daftar.add_row("[green]\\[5][/] PHP")
+    daftar.add_row("[red]\\[x][/] Batal")
+    console.print(Panel(daftar, title="[bold]PILIH TAMPILAN MENU[/]", border_style="magenta"))
+    try:
+        pil = Prompt.ask("[yellow]Pilih tampilan[/]", choices=["1", "2", "3", "4", "5", "x", "X"], show_choices=False)
+    except (EOFError, KeyboardInterrupt):
+        return
+    peta = {"1": "bash", "2": "rich", "3": "dialog", "4": "gum", "5": "php"}
+    if pil.lower() not in peta:
+        return
+    gaya = peta[pil.lower()]
+    with open("/etc/fst-menu-style", "w") as f:
+        f.write(gaya + "\n")
+    console.print(f"[green]Tampilan diganti ke {gaya} — memuat ulang menu...[/]")
+    time.sleep(1)
+    os.execv("/usr/bin/menu", ["menu"])
+
+SUBMENU = {"1": "menussh", "2": "menuvmess", "3": "menuvless", "4": "menutrojan",
+           "5": "menushadowsocks", "8": "features"}
+NAMA = {"1": "menu SSH/OpenVPN", "2": "menu VMess", "3": "menu VLess", "4": "menu Trojan",
+        "5": "menu Shadowsocks", "8": "menu Features"}
+
+def main():
+    while True:
+        tampil()
+        try:
+            pil = Prompt.ask("[yellow]Pilih menu[/]",
+                             choices=["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "x", "X"],
+                             show_choices=False)
+        except (EOFError, KeyboardInterrupt):
+            console.print()
+            selamat_tinggal()
+            return
+        pil = pil.lower()
+        if pil == "x":
+            if Confirm.ask("Keluar dari panel?", default=True):
+                selamat_tinggal()
+                return
+            continue
+        if pil == "10":
+            pilih_tampilan()
+            continue
+        if pil in SUBMENU:
+            console.print(f"[cyan]Membuka {NAMA[pil]}...[/]")
+            subprocess.call([SUBMENU[pil]])
+            continue
+        if pil == "6":
+            setup_bot()
+            continue
+        if pil == "7":
+            if not os.path.exists("/etc/fst-api/credentials.json"):
+                console.print("[red]Error: FST API belum diinstall atau kredensial tidak ditemukan.[/]")
+                time.sleep(3)
+                continue
+            if not os.access("/usr/bin/fst", os.X_OK):
+                console.print("[red]Error: Menu kredensial FST API belum dipasang.[/]")
+                time.sleep(3)
+                continue
+            console.print("[cyan]Membuka menu kredensial FST API...[/]")
+            subprocess.call(["fst"])
+            continue
+        if pil == "9":
+            console.print("[cyan]Menjalankan update FST VPN PANEL...[/]")
+            rc = subprocess.call(["bash", "-c",
+                "bash <(curl -fsSL https://raw.githubusercontent.com/feri99/sc-new/main/update.sh)"])
+            console.print("[green]Update selesai.[/]" if rc == 0 else "[red]Update gagal![/]")
+            try:
+                Prompt.ask("Tekan Enter untuk kembali", choices=[""], show_choices=False, default="")
+            except (EOFError, KeyboardInterrupt):
+                pass
+            continue
+
+main()
+# ===AKHIR-RICH===#
+# ===BAGIAN-DIALOG===#
+#!/bin/bash
+# ============================================================
+#  MENU UTAMA FST VPN PANEL — versi DIALOG/whiptail penuh (buat tes)
+#  Menu lain: menu (bash asli), menu-rich (rich)
+# ============================================================
+case "$TERM" in ""|dumb|unknown) export TERM=xterm ;; esac
+
+# Tema warna whiptail (palet standar terminal; aksen kuning = paling dekat oranye FStore)
+export NEWT_COLORS='
+root=white,black
+window=white,black
+border=yellow,black
+shadow=white,black
+title=yellow,black
+button=black,lightgray
+actbutton=black,yellow
+compactbutton=black,yellow
+checkbox=white,black
+actcheckbox=black,yellow
+entry=black,white
+label=white,black
+listbox=white,black
+actlistbox=black,yellow
+sellistbox=black,lightgray
+actsellistbox=black,yellow
+textbox=white,black
+acttextbox=black,yellow
+emptyscale=white,black
+fullscale=black,yellow
+helpline=white,black
+roottext=white,black
+'
+
+
+st() { systemctl is-active --quiet "$1" && echo "ON" || echo "OFF"; }
+cnt() { local c; c=$(grep -c "^###" "$1" 2>/dev/null); echo "${c:-0}"; }
+
+kumpul_info() {
+    OS_NAME=$(grep -w PRETTY_NAME /etc/os-release | cut -d= -f2 | tr -d '"' | head -c25)
+    RAM_INFO=$(free -m | awk 'NR==2 {printf "%s / %s MB", $3, $2}')
+    UPTIME_INFO=$(uptime -p 2>/dev/null | cut -d' ' -f 2-4 | head -c25)
+    CPU_INFO="$(nproc 2>/dev/null || echo N/A) Core"
+    ISP_INFO=$(curl -s "http://ip-api.com/line?fields=org,isp" 2>/dev/null | awk 'NF{print; exit}' | head -c25)
+    IP_INFO=$(curl -s ipv4.icanhazip.com 2>/dev/null || echo "Unable to detect")
+    DOMAIN_INFO=$(head -n1 /etc/xray/domain 2>/dev/null | head -c25)
+    ST_NGINX=$(st nginx); ST_SSH=$(st ssh); ST_DB=$(st dropbear)
+    ST_HA=$(st haproxy); ST_XRAY=$(st vmess@config); ST_PANEL=$(st fst-api)
+    A_SSH=$(cnt /etc/ssh/.ssh.db)
+    A_VM=$(cnt /etc/xray/vmess/.vmess.db); A_VL=$(cnt /etc/xray/vless/.vless.db)
+    A_TR=$(cnt /etc/xray/trojan/.trojan.db); A_SS=$(cnt /etc/xray/shadowsocks/.shadowsocks.db)
+    GAYA_AKTIF=$(cat /etc/fst-menu-style 2>/dev/null || echo bash)
+    BOT_ST="Tidak Aktif"; CHAT_ST="Tidak Aktif"
+    if [ -f /root/.vars ]; then
+        grep -q 'bot_token="[^"]' /root/.vars && BOT_ST="Aktif"
+        grep -q 'telegram_id="[^"]' /root/.vars && CHAT_ST="Aktif"
+    fi
+}
+
+setup_bot() {
+    if [ -f /root/.vars ] && { grep -q 'bot_token="[^"]' /root/.vars || grep -q 'telegram_id="[^"]' /root/.vars; }; then
+        local tok cid masked="Tidak tersedia"
+        tok=$(grep -oP 'bot_token="\K[^"]+' /root/.vars 2>/dev/null)
+        cid=$(grep -oP 'telegram_id="\K[^"]+' /root/.vars 2>/dev/null)
+        [ -n "$tok" ] && masked="${tok:0:10}***${tok: -10}"
+        whiptail --title "Setup Bot Telegram" --msgbox "KONFIGURASI SAAT INI\n\nBot Token : $masked\nChat ID   : ${cid:-Tidak tersedia}" 11 70
+        whiptail --title "Setup Bot Telegram" --yesno "Ganti konfigurasi yang sudah ada?" 8 60 || return
+    fi
+    local token chat_id
+    token=$(whiptail --title "Setup Bot Telegram" --inputbox "Masukkan Token Bot Telegram Anda:" 10 70 3>&1 1>&2 2>&3) || return
+    chat_id=$(whiptail --title "Setup Bot Telegram" --inputbox "Masukkan Chat ID Telegram Anda:" 10 70 3>&1 1>&2 2>&3) || return
+    if [ -z "$token" ] || [ -z "$chat_id" ]; then
+        whiptail --title "Setup Bot Telegram" --msgbox "Token bot atau Chat ID tidak boleh kosong." 8 60
+        return
+    fi
+    if [ -f /root/.vars ]; then
+        cp /root/.vars "/root/.vars.backup.$(date +%Y%m%d_%H%M%S)"
+    fi
+    printf 'bot_token="%s"\ntelegram_id="%s"\n' "$token" "$chat_id" > /root/.vars
+    systemctl restart limitip > /dev/null 2>&1
+    whiptail --title "Setup Bot Telegram" --msgbox "Token bot dan Chat ID berhasil disimpan di /root/.vars\nService limitip telah direstart." 10 70
+}
+
+{
+    for i in $(seq 0 10 100); do echo $i; sleep 0.12; done
+} | whiptail --gauge "Memuat informasi sistem..." 8 60 0
+kumpul_info
+
+while true; do
+    TEKS="INFORMASI SISTEM
+SISTEM : $OS_NAME
+RAM    : $RAM_INFO      UPTIME: $UPTIME_INFO
+CPU    : $CPU_INFO      ISP   : $ISP_INFO
+IP     : $IP_INFO       DOMAIN: $DOMAIN_INFO
+Bot Token: $BOT_ST      Chat ID: $CHAT_ST
+
+STATUS : NGINX $ST_NGINX | SSH $ST_SSH | DROPBEAR $ST_DB
+         HAPROXY $ST_HA | XRAY $ST_XRAY | PANEL $ST_PANEL
+AKUN   : SSH $A_SSH | VMESS $A_VM | VLESS $A_VL | TROJAN $A_TR | SS $A_SS
+
+TAMPILAN: $GAYA_AKTIF — ganti lewat menu [10]
+
+Pilih menu:"
+    pil=$(whiptail --title "FST VPN PANEL — MENU UTAMA (VERSI DIALOG)" --menu "$TEKS" 32 76 12 \
+        "1" "Kelola SSH/OpenVPN" \
+        "2" "Kelola VMess" \
+        "3" "Kelola VLess" \
+        "4" "Kelola Trojan" \
+        "5" "Kelola Shadowsocks" \
+        "6" "Setup Bot Notifikasi" \
+        "7" "Menu FST API MANAGER" \
+        "8" "Menu Features" \
+        "9" "MENU UPDATE" \
+        "10" "Pilih Tampilan Menu" \
+        "x" "Keluar dari Panel" 3>&1 1>&2 2>&3)
+    [ $? -ne 0 ] && pil="x"
+    case "$pil" in
+        10)
+            g=$(whiptail --title "Pilih Tampilan Menu" --menu "Tampilan aktif: $GAYA_AKTIF
+
+Pilih tampilan baru:" 18 60 6 \
+                "bash" "Bash (asli)" "rich" "Rich (Python)" "dialog" "Dialog (whiptail)" "gum" "Gum" "php" "PHP" 3>&1 1>&2 2>&3)
+            if [ -n "$g" ]; then echo "$g" > /etc/fst-menu-style; exec /usr/bin/menu; fi
+            ;;
+        1) menussh ;;
+        2) menuvmess ;;
+        3) menuvless ;;
+        4) menutrojan ;;
+        5) menushadowsocks ;;
+        6) setup_bot ;;
+        7)
+            if [ ! -f /etc/fst-api/credentials.json ]; then
+                whiptail --title "Error" --msgbox "FST API belum diinstall atau kredensial tidak ditemukan." 8 60
+            elif [ ! -x /usr/bin/fst ]; then
+                whiptail --title "Error" --msgbox "Menu kredensial FST API belum dipasang." 8 60
+            else
+                fst
+            fi
+            ;;
+        8) features ;;
+        9)
+            if bash <(curl -fsSL https://raw.githubusercontent.com/feri99/sc-new/main/update.sh); then
+                whiptail --title "Update" --msgbox "Update selesai." 8 50
+            else
+                whiptail --title "Update" --msgbox "Update gagal!" 8 50
+            fi
+            ;;
+        x)
+            if whiptail --title "Keluar" --yesno "Keluar dari panel?" 8 45; then
+                clear
+                echo "Terima kasih telah menggunakan FST VPN PANEL"
+                echo "Telegram: https://t.me/FST"
+                echo "Ketik 'menu' untuk membuka panel kembali"
+                exit 0
+            fi
+            ;;
+    esac
+    kumpul_info
+done
+# ===AKHIR-DIALOG===#
+# ===BAGIAN-GUM===#
+#!/bin/bash
+# ============================================================
+#  MENU UTAMA FST VPN PANEL — versi GUM penuh (buat tes)
+#  Menu lain: menu (bash asli), menu-rich, menu-dialog, menu-php
+# ============================================================
+case "$TERM" in ""|dumb|unknown) export TERM=xterm ;; esac
+ORANGE="#fe6e00"
+GREEN=$'\033[32m'; RED=$'\033[31m'; RESET=$'\033[0m'
+
+st() { systemctl is-active --quiet "$1" && echo "${GREEN}ON${RESET}" || echo "${RED}OFF${RESET}"; }
+cnt() { local c; c=$(grep -c "^###" "$1" 2>/dev/null); echo "${c:-0}"; }
+
+kumpul_info() {
+    OS_NAME=$(grep -w PRETTY_NAME /etc/os-release | cut -d= -f2 | tr -d '"' | head -c25)
+    RAM_INFO=$(free -m | awk 'NR==2 {printf "%s / %s MB", $3, $2}')
+    UPTIME_INFO=$(uptime -p 2>/dev/null | cut -d' ' -f 2-4 | head -c25)
+    CPU_INFO="$(nproc 2>/dev/null || echo N/A) Core"
+    ISP_INFO=$(curl -s "http://ip-api.com/line?fields=org,isp" 2>/dev/null | awk 'NF{print; exit}' | head -c25)
+    IP_INFO=$(curl -s ipv4.icanhazip.com 2>/dev/null || echo "Unable to detect")
+    DOMAIN_INFO=$(head -n1 /etc/xray/domain 2>/dev/null | head -c25)
+    ST_NGINX=$(st nginx); ST_SSH=$(st ssh); ST_DB=$(st dropbear)
+    ST_HA=$(st haproxy); ST_XRAY=$(st vmess@config); ST_PANEL=$(st fst-api)
+    A_SSH=$(cnt /etc/ssh/.ssh.db)
+    A_VM=$(cnt /etc/xray/vmess/.vmess.db); A_VL=$(cnt /etc/xray/vless/.vless.db)
+    A_TR=$(cnt /etc/xray/trojan/.trojan.db); A_SS=$(cnt /etc/xray/shadowsocks/.shadowsocks.db)
+    BOT_ST="${RED}Tidak Aktif${RESET}"; CHAT_ST="${RED}Tidak Aktif${RESET}"
+    if [ -f /root/.vars ]; then
+        grep -q 'bot_token="[^"]' /root/.vars && BOT_ST="${GREEN}Aktif${RESET}"
+        grep -q 'telegram_id="[^"]' /root/.vars && CHAT_ST="${GREEN}Aktif${RESET}"
+    fi
+}
+
+setup_bot() {
+    if [ -f /root/.vars ] && { grep -q 'bot_token="[^"]' /root/.vars || grep -q 'telegram_id="[^"]' /root/.vars; }; then
+        local tok cid masked="Tidak tersedia"
+        tok=$(grep -oP 'bot_token="\K[^"]+' /root/.vars 2>/dev/null)
+        cid=$(grep -oP 'telegram_id="\K[^"]+' /root/.vars 2>/dev/null)
+        [ -n "$tok" ] && masked="${tok:0:10}***${tok: -10}"
+        gum style --border rounded --padding "0 2" --border-foreground "$ORANGE" \
+            "KONFIGURASI SAAT INI" "" "Bot Token : $masked" "Chat ID   : ${cid:-Tidak tersedia}"
+        gum confirm "Ganti konfigurasi yang sudah ada?" || return
+    fi
+    local token chat_id
+    token=$(gum input --header "Masukkan Token Bot Telegram Anda:" --width 60) || return
+    chat_id=$(gum input --header "Masukkan Chat ID Telegram Anda:" --width 60) || return
+    if [ -z "$token" ] || [ -z "$chat_id" ]; then
+        gum style --foreground "#ff5555" "Token bot atau Chat ID tidak boleh kosong."
+        sleep 2
+        return
+    fi
+    [ -f /root/.vars ] && cp /root/.vars "/root/.vars.backup.$(date +%Y%m%d_%H%M%S)"
+    printf 'bot_token="%s"\ntelegram_id="%s"\n' "$token" "$chat_id" > /root/.vars
+    systemctl restart limitip > /dev/null 2>&1
+    gum style --foreground "#50fa7b" "✓ Token bot dan Chat ID berhasil disimpan di /root/.vars" "✓ Service limitip telah direstart"
+    gum input --header "Tekan Enter untuk kembali" --placeholder "" > /dev/null 2>&1
+}
+
+while true; do
+    clear
+    gum spin --spinner dot --title "Memuat informasi sistem..." -- sleep 1.2
+    kumpul_info
+    gum style --border double --padding "0 2" --border-foreground "$ORANGE" \
+        "INFORMASI SISTEM" \
+        "SISTEM : $OS_NAME" \
+        "RAM    : $RAM_INFO" \
+        "UPTIME : $UPTIME_INFO" \
+        "CPU    : $CPU_INFO" \
+        "ISP    : $ISP_INFO" \
+        "IP     : $IP_INFO" \
+        "DOMAIN : $DOMAIN_INFO"
+    gum style --border double --padding "0 2" --border-foreground "$ORANGE" \
+        "NOTIFIKASI TELEGRAM" \
+        "BOT Token : $BOT_ST    CHAT ID : $CHAT_ST"
+    gum style --border double --padding "0 2" --border-foreground "$ORANGE" \
+        "STATUS LAYANAN" \
+        "NGINX : $ST_NGINX    SSH/OVPN : $ST_SSH    DROPBEAR : $ST_DB" \
+        "HAPROXY : $ST_HA    XRAY : $ST_XRAY    PANEL : $ST_PANEL"
+    gum style --border double --padding "0 2" --border-foreground "$ORANGE" \
+        "JUMLAH AKUN" \
+        "SSH/OPENVPN : $A_SSH Akun    SHADOWSOCKS : $A_SS Akun" \
+        "VMESS XRAY  : $A_VM Akun    TROJAN XRAY : $A_TR Akun" \
+        "VLESS XRAY  : $A_VL Akun"
+    sel=$(gum choose --header "MENU UTAMA — pilih dengan panah, Enter untuk buka:" \
+        "1  Kelola SSH/OpenVPN" \
+        "2  Kelola VMess" \
+        "3  Kelola VLess" \
+        "4  Kelola Trojan" \
+        "5  Kelola Shadowsocks" \
+        "6  Setup Bot Notifikasi" \
+        "7  Menu FST API MANAGER" \
+        "8  Menu Features" \
+        "9  MENU UPDATE" \
+        "10  Pilih Tampilan Menu" \
+        "x  Keluar dari Panel")
+    pil=$(echo "$sel" | awk '{print $1}')
+    [ -z "$pil" ] && pil="x"
+    case "$pil" in
+        10)
+            cur=$(cat /etc/fst-menu-style 2>/dev/null || echo bash)
+            opts=()
+            for k in bash rich dialog gum php; do
+                case $k in
+                    bash) nm="Bash (asli)" ;; rich) nm="Rich (Python)" ;;
+                    dialog) nm="Dialog (whiptail)" ;; gum) nm="Gum" ;; php) nm="PHP" ;;
+                esac
+                [ "$k" = "$cur" ] && nm="$nm ● aktif"
+                opts+=("$k  $nm")
+            done
+            sg=$(gum choose --header "PILIH TAMPILAN MENU (aktif: $cur)" "${opts[@]}")
+            ng=$(echo "$sg" | awk '{print $1}')
+            if [ -n "$ng" ]; then echo "$ng" > /etc/fst-menu-style; exec /usr/bin/menu; fi
+            ;;
+        1) menussh ;;
+        2) menuvmess ;;
+        3) menuvless ;;
+        4) menutrojan ;;
+        5) menushadowsocks ;;
+        6) setup_bot ;;
+        7)
+            if [ ! -f /etc/fst-api/credentials.json ]; then
+                gum style --foreground "#ff5555" "Error: FST API belum diinstall atau kredensial tidak ditemukan."
+                sleep 3
+            elif [ ! -x /usr/bin/fst ]; then
+                gum style --foreground "#ff5555" "Error: Menu kredensial FST API belum dipasang."
+                sleep 3
+            else
+                fst
+            fi
+            ;;
+        8) features ;;
+        9)
+            if bash <(curl -fsSL https://raw.githubusercontent.com/feri99/sc-new/main/update.sh); then
+                gum style --foreground "#50fa7b" "Update selesai."
+            else
+                gum style --foreground "#ff5555" "Update gagal!"
+            fi
+            gum input --header "Tekan Enter untuk kembali" --placeholder "" > /dev/null 2>&1
+            ;;
+        x)
+            if gum confirm "Keluar dari panel?"; then
+                gum style --border double --padding "0 2" --border-foreground "$ORANGE" \
+                    "Terima kasih telah menggunakan FST VPN PANEL" \
+                    "Telegram: https://t.me/FST" \
+                    "Ketik 'menu' untuk membuka panel kembali"
+                exit 0
+            fi
+            ;;
+    esac
+done
+# ===AKHIR-GUM===#
+# ===BAGIAN-PHP===#
+#!/usr/bin/env php
+<?php
+// ============================================================
+//  MENU UTAMA FST VPN PANEL — versi PHP CLI penuh (buat tes)
+//  Menu lain: menu (bash asli), menu-rich, menu-dialog, menu-gum
+// ============================================================
+const G = "\033[32m", R = "\033[31m", Y = "\033[33m", C = "\033[36m",
+      M = "\033[35m", B = "\033[34m", GR = "\033[90m", W = "\033[37m", N = "\033[0m";
+
+function sh($c) { return trim((string) shell_exec($c)); }
+function aktif($s) { exec("systemctl is-active --quiet " . escapeshellarg($s), $o, $rc); return $rc === 0; }
+function hitungDb($p) {
+    if (!file_exists($p)) return 0;
+    $n = 0;
+    foreach (file($p) as $l) if (strpos($l, "###") === 0) $n++;
+    return $n;
+}
+function bacaVars() {
+    $d = [];
+    if (file_exists("/root/.vars") && preg_match_all('/(\w+)="([^"]*)"/', file_get_contents("/root/.vars"), $m, PREG_SET_ORDER))
+        foreach ($m as $x) $d[$x[1]] = $x[2];
+    return $d;
+}
+function ambil($url) {
+    $ctx = stream_context_create(["http" => ["timeout" => 6]]);
+    $r = @file_get_contents($url, false, $ctx);
+    return $r === false ? "" : trim($r);
+}
+function infoSistem(&$spin) {
+    $frames = ["⠋","⠙","⠹","⠸","⠼","⠴","⠦","⠧","⠇","⠏"];
+    $langkah = [];
+    $langkah["os"] = function() { return substr(sh("grep -w PRETTY_NAME /etc/os-release | cut -d= -f2 | tr -d '\"'"), 0, 25); };
+    $langkah["ram"] = function() { return sh("free -m | awk 'NR==2 {printf \"%s / %s MB\", \$3, \$2}'"); };
+    $langkah["uptime"] = function() { return substr(sh("uptime -p | cut -d' ' -f2-4"), 0, 25); };
+    $langkah["cpu"] = function() { return (sh("nproc") ?: "N/A") . " Core"; };
+    $langkah["ip"] = function() { return ambil("http://ipv4.icanhazip.com") ?: "Unable to detect"; };
+    $langkah["isp"] = function() {
+        $j = json_decode(ambil("http://ip-api.com/json/?fields=status,isp,org"), true);
+        return substr($j["org"] ?? $j["isp"] ?? "", 0, 25);
+    };
+    $langkah["domain"] = function() {
+        if (!file_exists("/etc/xray/domain")) return "";
+        $f = fopen("/etc/xray/domain", "r"); $d = trim((string) fgets($f)); fclose($f);
+        return substr($d, 0, 25);
+    };
+    $hasil = []; $i = 0;
+    foreach ($langkah as $k => $fn) {
+        echo "\r" . Y . $frames[$i++ % count($frames)] . N . " Memuat informasi sistem...   ";
+        $hasil[$k] = $fn();
+    }
+    echo "\r" . str_repeat(" ", 45) . "\r";
+    return $hasil;
+}
+function terlihat($s) { $s = preg_replace('/\033\[[0-9;]*m/', '', $s); return strlen($s) - preg_match_all('/[\x80-\xBF]/', $s); }
+function kotak($judul, $baris, $warna) {
+    $w = 71;
+    echo $warna . "╔" . str_repeat("═", $w) . "╗" . N . "\n";
+    $t = str_repeat(" ", intdiv($w - terlihat($judul), 2)) . $judul;
+    echo $warna . "║" . N . str_pad($t, $w + (strlen($t) - terlihat($t))) . $warna . "║" . N . "\n";
+    echo $warna . "╠" . str_repeat("═", $w) . "╣" . N . "\n";
+    foreach ($baris as $b) {
+        echo $warna . "║" . N . str_pad($b, $w + (strlen($b) - terlihat($b))) . $warna . "║" . N . "\n";
+    }
+    echo $warna . "╚" . str_repeat("═", $w) . "╝" . N . "\n\n";
+}
+function tanya($label) {
+    echo Y . $label . N;
+    $in = fgets(STDIN);
+    if ($in === false) { echo "\n"; selamatTinggal(); exit(0); }
+    return trim($in);
+}
+function selamatTinggal() {
+    kotak("Sampai Jumpa", [
+        "    Terima kasih telah menggunakan " . W . "FST VPN PANEL" . N,
+        "    Telegram: https://t.me/FST",
+        "    Ketik 'menu' untuk membuka panel kembali",
+    ], G);
+}
+function setupBot() {
+    $v = bacaVars();
+    if (!empty($v["bot_token"]) || !empty($v["telegram_id"])) {
+        $tok = $v["bot_token"] ?? "";
+        $masked = strlen($tok) > 20 ? substr($tok, 0, 10) . "***" . substr($tok, -10) : ($tok ? "Aktif" : "Tidak tersedia");
+        kotak("KONFIGURASI SAAT INI", [
+            "    Bot Token : $masked",
+            "    Chat ID   : " . ($v["telegram_id"] ?? "Tidak tersedia"),
+        ], C);
+        $j = strtolower(tanya("Ganti konfigurasi yang sudah ada? [y/n]: "));
+        if ($j !== "y") return;
+    }
+    $token = tanya("Masukkan Token Bot Telegram Anda: ");
+    $chat = tanya("Masukkan Chat ID Telegram Anda: ");
+    if ($token === "" || $chat === "") {
+        echo R . "Token bot atau Chat ID tidak boleh kosong." . N . "\n";
+        sleep(2);
+        return;
+    }
+    if (file_exists("/root/.vars")) copy("/root/.vars", "/root/.vars.backup." . date("Ymd_His"));
+    file_put_contents("/root/.vars", "bot_token=\"$token\"\ntelegram_id=\"$chat\"\n");
+    exec("systemctl restart limitip 2>/dev/null");
+    echo G . "✓ Token bot dan Chat ID berhasil disimpan di /root/.vars" . N . "\n";
+    echo G . "✓ Service limitip telah direstart" . N . "\n";
+    tanya("Tekan Enter untuk kembali...");
+}
+function gayaAktif() { $g = trim((string) @file_get_contents("/etc/fst-menu-style")); return $g === "" ? "bash" : $g; }
+function pilihTampilan() {
+    kotak("PILIH TAMPILAN MENU", [
+        "    Tampilan aktif: " . Y . gayaAktif() . N,
+        "    " . G . "[1]" . N . " Bash (asli)",
+        "    " . G . "[2]" . N . " Rich (Python)",
+        "    " . G . "[3]" . N . " Dialog (whiptail)",
+        "    " . G . "[4]" . N . " Gum",
+        "    " . G . "[5]" . N . " PHP",
+        "    " . R . "[x]" . N . " Batal",
+    ], M);
+    $p = tanya("Pilih tampilan [1-5 atau x]: ");
+    $map = ["1" => "bash", "2" => "rich", "3" => "dialog", "4" => "gum", "5" => "php"];
+    if (!isset($map[$p])) return;
+    file_put_contents("/etc/fst-menu-style", $map[$p] . "\n");
+    echo G . "Tampilan diganti ke " . $map[$p] . " — memuat ulang menu..." . N . "\n";
+    sleep(1);
+    passthru("/usr/bin/menu");
+    exit(0);
+}
+function st($ok) { return $ok ? G . "● ON" . N : R . "● OFF" . N; }
+
+while (true) {
+    echo "\033c";
+    $info = infoSistem($spin);
+    $v = bacaVars();
+    kotak("INFORMASI SISTEM", [
+        "    SISTEM    : " . $info["os"],
+        "    RAM       : " . $info["ram"],
+        "    UPTIME    : " . $info["uptime"],
+        "    CPU CORE  : " . $info["cpu"],
+        "    ISP       : " . $info["isp"],
+        "    IP PUBLIK : " . $info["ip"],
+        "    DOMAIN    : " . $info["domain"],
+    ], G);
+    $tok = !empty($v["bot_token"]) ? G . "Aktif" . N : R . "Tidak Aktif" . N;
+    $cid = !empty($v["telegram_id"]) ? G . "Aktif" . N : R . "Tidak Aktif" . N;
+    $teleBaris = ["    BOT Token : $tok" . str_repeat(" ", 22 - (strlen(strip_tags($tok)) )) . "CHAT ID : $cid"];
+    $teleBaris = ["    BOT Token : $tok" . "          " . "CHAT ID : $cid"];
+    if (empty($v["bot_token"]) || empty($v["telegram_id"]))
+        $teleBaris[] = "    " . Y . "Bot notifikasi belum lengkap. Gunakan menu [6]." . N;
+    kotak("NOTIFIKASI TELEGRAM", $teleBaris, G);
+    kotak("STATUS LAYANAN", [
+        "    NGINX   : " . st(aktif("nginx")) . "    SSH/OVPN : " . st(aktif("ssh")) . "    DROPBEAR : " . st(aktif("dropbear")),
+        "    HAPROXY : " . st(aktif("haproxy")) . "    XRAY     : " . st(aktif("vmess@config")) . "    PANEL    : " . st(aktif("fst-api")),
+    ], C);
+    kotak("JUMLAH AKUN", [
+        "    SSH/OPENVPN : " . Y . hitungDb("/etc/ssh/.ssh.db") . N . " Akun    SHADOWSOCKS : " . Y . hitungDb("/etc/xray/shadowsocks/.shadowsocks.db") . N . " Akun",
+        "    VMESS XRAY  : " . Y . hitungDb("/etc/xray/vmess/.vmess.db") . N . " Akun    TROJAN XRAY : " . Y . hitungDb("/etc/xray/trojan/.trojan.db") . N . " Akun",
+        "    VLESS XRAY  : " . Y . hitungDb("/etc/xray/vless/.vless.db") . N . " Akun",
+    ], B);
+    kotak("MENU UTAMA", [
+        "    " . G . "[1]" . N . " Kelola SSH/OpenVPN" . "    " . G . "[5]" . N . " Kelola Shadowsocks",
+        "    " . G . "[2]" . N . " Kelola VMess" . "          " . G . "[6]" . N . " Setup Bot Notifikasi",
+        "    " . G . "[3]" . N . " Kelola VLess" . "          " . G . "[7]" . N . " Menu FST API MANAGER",
+        "    " . G . "[4]" . N . " Kelola Trojan" . "         " . G . "[8]" . N . " Menu Features",
+        "    " . G . "[9]" . N . " MENU UPDATE" . "           " . G . "[10]" . N . " Pilih Tampilan (" . gayaAktif() . ")",
+        "    " . R . "[x]" . N . " Keluar dari Panel",
+    ], M);
+    echo GR . "Versi: 1.0.1    Developer: FST" . N . "\n";
+    $pil = tanya("Pilih menu [1-10 atau x]: ");
+    switch ($pil) {
+        case "10": pilihTampilan(); break;
+        case "1": case "01": passthru("menussh"); break;
+        case "2": case "02": passthru("menuvmess"); break;
+        case "3": case "03": passthru("menuvless"); break;
+        case "4": case "04": passthru("menutrojan"); break;
+        case "5": case "05": passthru("menushadowsocks"); break;
+        case "6": setupBot(); break;
+        case "7":
+            if (!file_exists("/etc/fst-api/credentials.json")) {
+                echo R . "Error: FST API belum diinstall atau kredensial tidak ditemukan." . N . "\n"; sleep(3);
+            } elseif (!is_executable("/usr/bin/fst")) {
+                echo R . "Error: Menu kredensial FST API belum dipasang." . N . "\n"; sleep(3);
+            } else passthru("fst");
+            break;
+        case "8": case "08": passthru("features"); break;
+        case "9": case "09":
+            passthru("bash <(curl -fsSL https://raw.githubusercontent.com/feri99/sc-new/main/update.sh)", $rc);
+            echo ($rc === 0 ? G . "Update selesai." : R . "Update gagal!") . N . "\n";
+            tanya("Tekan Enter untuk kembali...");
+            break;
+        case "x": case "X":
+            $j = strtolower(tanya("Keluar dari panel? [y/n]: "));
+            if ($j === "y" || $j === "") { selamatTinggal(); exit(0); }
+            break;
+        default:
+            echo R . "Pilihan tidak valid!" . N . "\n";
+            sleep(1);
+    }
+}
+# ===AKHIR-PHP===#

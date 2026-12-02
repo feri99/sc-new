@@ -546,4 +546,238 @@ display_shadowsocks_menu() {
 }
 
 # Call function to display menu
+
+# ===== PEMILIH TAMPILAN (satu file) =====
+if [ "${FST_LIB:-}" = "1" ]; then return 0 2>/dev/null || exit 0; fi
+SELF="/usr/bin/menushadowsocks"
+ambil_bagian() { sed -n "/^# ===BAGIAN-$1===#\$/,/^# ===AKHIR-$1===#\$/p" "$SELF" | sed '1d;$d'; }
+clear 2>/dev/null || true
+printf '\033[3J\033[H\033[2J'
+gaya_menu=$(cat /etc/fst-menu-style 2>/dev/null || echo bash)
+if [ "$gaya_menu" = "rich" ] && python3 -c "import rich" 2>/dev/null; then
+    exec python3 <(ambil_bagian RICH)
+elif [ "$gaya_menu" = "dialog" ] && command -v whiptail >/dev/null 2>&1; then
+    exec bash <(ambil_bagian DIALOG)
+elif [ "$gaya_menu" = "gum" ] && command -v gum >/dev/null 2>&1; then
+    exec bash <(ambil_bagian GUM)
+elif [ "$gaya_menu" = "php" ] && command -v php >/dev/null 2>&1; then
+    exec php <(ambil_bagian PHP)
+fi
+if [ "$gaya_menu" != "bash" ]; then
+    echo "Tampilan '$gaya_menu' belum bisa dipakai di server ini (dependensi belum terpasang) - memakai tampilan bash."
+    sleep 2
+fi
 display_shadowsocks_menu
+exit 0
+# ===BAGIAN-RICH===#
+#!/usr/bin/env python3
+# menushadowsocks - versi RICH (mengikuti /etc/fst-menu-style)
+import os, subprocess
+if os.environ.get("TERM", "") in ("", "dumb", "unknown"):
+    os.environ["TERM"] = "xterm"
+from rich.console import Console
+from rich.panel import Panel
+from rich.table import Table
+from rich.prompt import Prompt
+
+console = Console()
+LIB = "/usr/bin/menushadowsocks"
+DISPLAY_FN = "display_shadowsocks_menu"
+TITLE = "MENU SHADOWSOCKS"
+DB = "/etc/xray/shadowsocks/.shadowsocks.db"
+COUNT_LABEL = "Akun Shadowsocks"
+OPTIONS = [('1', 'Buat Akun Shadowsocks', 'cmd:addshadowsocks'), ('2', 'Hapus Akun Shadowsocks', 'cmd:dellshadowsocks'), ('3', 'Perpanjang Shadowsocks', 'cmd:renewshadowsocks'), ('4', 'Cek User Login', 'cmd:checkshadowsocks'), ('5', 'List Member Shadowsocks', 'fn:shadowsocks_members'), ('6', 'Ubah Limit', 'fn:change_shadowsocks_limit'), ('7', 'Detail Akun', 'fn:shadowsocks_details'), ('8', 'Trial Shadowsocks', 'cmd:trialshadowsocks'), ('9', 'Custom Password', 'fn:custom_shadowsocks_password')]
+KEYS = [o[0] for o in OPTIONS]
+
+def hitung():
+    try:
+        with open(DB, errors="replace") as f:
+            return sum(1 for line in f if line.startswith("###"))
+    except FileNotFoundError:
+        return 0
+
+def run(action):
+    kind, target = action.split(":", 1)
+    if kind == "cmd":
+        subprocess.call([target])
+    else:
+        subprocess.call(["bash", "-c", "export FST_LIB=1; source " + LIB + "; " + DISPLAY_FN + "() { :; }; " + target])
+
+def main():
+    while True:
+        console.clear()
+        console.print(Panel(f"[bold]{TITLE}[/]\n{COUNT_LABEL}: [yellow]{hitung()}[/] akun", border_style="cyan"))
+        tabel = Table(show_header=False, box=None, padding=(0, 2))
+        tabel.add_column()
+        tabel.add_column()
+        half = (len(OPTIONS) + 1) // 2
+        left, right = OPTIONS[:half], OPTIONS[half:]
+        for i in range(half):
+            l = left[i]
+            r = right[i] if i < len(right) else None
+            tabel.add_row(f"[green]\\[{l[0]}][/] {l[1]}", f"[green]\\[{r[0]}][/] {r[1]}" if r else "")
+        tabel.add_row("[red]\\[x][/] Kembali ke Menu Utama", "")
+        console.print(Panel(tabel, title="[bold]PILIH MENU[/]", border_style="magenta"))
+        try:
+            pil = Prompt.ask("[yellow]Pilih menu[/]", choices=KEYS + ["x", "X"], show_choices=False)
+        except (EOFError, KeyboardInterrupt):
+            return
+        if pil.lower() == "x":
+            return
+        for k, label, action in OPTIONS:
+            if k == pil:
+                run(action)
+                break
+
+main()
+# ===AKHIR-RICH===#
+# ===BAGIAN-DIALOG===#
+#!/bin/bash
+# menushadowsocks - versi DIALOG (whiptail), mengikuti /etc/fst-menu-style
+case "$TERM" in ""|dumb|unknown) export TERM=xterm ;; esac
+export NEWT_COLORS='
+root=white,black
+window=white,black
+border=yellow,black
+shadow=white,black
+title=yellow,black
+button=black,lightgray
+actbutton=black,yellow
+compactbutton=black,yellow
+checkbox=white,black
+actcheckbox=black,yellow
+entry=black,white
+label=white,black
+listbox=white,black
+actlistbox=black,yellow
+sellistbox=black,lightgray
+actsellistbox=black,yellow
+textbox=white,black
+acttextbox=black,yellow
+emptyscale=white,black
+fullscale=black,yellow
+helpline=white,black
+roottext=white,black
+'
+LIB="/usr/bin/menushadowsocks"
+DFN="display_shadowsocks_menu"
+fnrun() { bash -c "export FST_LIB=1; source $LIB; $DFN() { :; }; $1"; }
+while true; do
+    cnt=$(grep -c "^###" "/etc/xray/shadowsocks/.shadowsocks.db" 2>/dev/null); cnt=${cnt:-0}
+    pil=$(whiptail --title "MENU SHADOWSOCKS" --menu "Akun Shadowsocks: $cnt akun
+
+Pilih menu:" 26 72 10 \
+        "1" "Buat Akun Shadowsocks" \
+        "2" "Hapus Akun Shadowsocks" \
+        "3" "Perpanjang Shadowsocks" \
+        "4" "Cek User Login" \
+        "5" "List Member Shadowsocks" \
+        "6" "Ubah Limit" \
+        "7" "Detail Akun" \
+        "8" "Trial Shadowsocks" \
+        "9" "Custom Password" \
+        "x" "Kembali ke Menu Utama" 3>&1 1>&2 2>&3)
+    [ $? -ne 0 ] && exit 0
+    case "$pil" in
+        1) addshadowsocks ;;
+        2) dellshadowsocks ;;
+        3) renewshadowsocks ;;
+        4) checkshadowsocks ;;
+        5) fnrun shadowsocks_members ;;
+        6) fnrun change_shadowsocks_limit ;;
+        7) fnrun shadowsocks_details ;;
+        8) trialshadowsocks ;;
+        9) fnrun custom_shadowsocks_password ;;
+        x) exit 0 ;;
+    esac
+done
+# ===AKHIR-DIALOG===#
+# ===BAGIAN-GUM===#
+#!/bin/bash
+# menushadowsocks - versi GUM, mengikuti /etc/fst-menu-style
+case "$TERM" in ""|dumb|unknown) export TERM=xterm ;; esac
+ORANGE="#fe6e00"
+LIB="/usr/bin/menushadowsocks"
+DFN="display_shadowsocks_menu"
+fnrun() { bash -c "export FST_LIB=1; source $LIB; $DFN() { :; }; $1"; }
+while true; do
+    clear
+    cnt=$(grep -c "^###" "/etc/xray/shadowsocks/.shadowsocks.db" 2>/dev/null); cnt=${cnt:-0}
+    gum style --border double --padding "0 2" --border-foreground "$ORANGE" "MENU SHADOWSOCKS" "Akun Shadowsocks: $cnt akun"
+    sel=$(gum choose --header "Pilih menu:" \
+        "1  Buat Akun Shadowsocks" \
+        "2  Hapus Akun Shadowsocks" \
+        "3  Perpanjang Shadowsocks" \
+        "4  Cek User Login" \
+        "5  List Member Shadowsocks" \
+        "6  Ubah Limit" \
+        "7  Detail Akun" \
+        "8  Trial Shadowsocks" \
+        "9  Custom Password" \
+        "x  Kembali ke Menu Utama")
+    pil=$(echo "$sel" | awk '{print $1}')
+    [ -z "$pil" ] && exit 0
+    case "$pil" in
+        1) addshadowsocks ;;
+        2) dellshadowsocks ;;
+        3) renewshadowsocks ;;
+        4) checkshadowsocks ;;
+        5) fnrun shadowsocks_members ;;
+        6) fnrun change_shadowsocks_limit ;;
+        7) fnrun shadowsocks_details ;;
+        8) trialshadowsocks ;;
+        9) fnrun custom_shadowsocks_password ;;
+        x) exit 0 ;;
+    esac
+done
+# ===AKHIR-GUM===#
+# ===BAGIAN-PHP===#
+#!/usr/bin/env php
+<?php
+// menushadowsocks - versi PHP, mengikuti /etc/fst-menu-style
+const G = "\033[32m", R = "\033[31m", Y = "\033[33m", C = "\033[36m", M = "\033[35m", N = "\033[0m";
+function terlihat($s) { $s = preg_replace('/\033\[[0-9;]*m/', '', $s); return strlen($s) - preg_match_all('/[\x80-\xBF]/', $s); }
+function kotak($judul, $baris, $warna) {
+    $w = 71;
+    echo $warna . "╔" . str_repeat("═", $w) . "╗" . N . "\n";
+    $t = str_repeat(" ", intdiv($w - terlihat($judul), 2)) . $judul;
+    echo $warna . "║" . N . str_pad($t, $w + (strlen($t) - terlihat($t))) . $warna . "║" . N . "\n";
+    echo $warna . "╠" . str_repeat("═", $w) . "╣" . N . "\n";
+    foreach ($baris as $b) echo $warna . "║" . N . str_pad($b, $w + (strlen($b) - terlihat($b))) . $warna . "║" . N . "\n";
+    echo $warna . "╚" . str_repeat("═", $w) . "╝" . N . "\n\n";
+}
+function hitungDb($p) { if (!file_exists($p)) return 0; $n = 0; foreach (file($p) as $l) if (strpos($l, "###") === 0) $n++; return $n; }
+while (true) {
+    echo "\033c";
+    kotak("MENU SHADOWSOCKS", ["    Akun Shadowsocks: " . Y . hitungDb("/etc/xray/shadowsocks/.shadowsocks.db") . N . " akun"], C);
+    kotak("PILIH MENU", [
+        "    " . G . "[1]" . N . " Buat Akun Shadowsocks",
+        "    " . G . "[2]" . N . " Hapus Akun Shadowsocks",
+        "    " . G . "[3]" . N . " Perpanjang Shadowsocks",
+        "    " . G . "[4]" . N . " Cek User Login",
+        "    " . G . "[5]" . N . " List Member Shadowsocks",
+        "    " . G . "[6]" . N . " Ubah Limit",
+        "    " . G . "[7]" . N . " Detail Akun",
+        "    " . G . "[8]" . N . " Trial Shadowsocks",
+        "    " . G . "[9]" . N . " Custom Password",
+        "    " . R . "[x]" . N . " Kembali ke Menu Utama",
+    ], M);
+    echo Y . "Pilih menu: " . N;
+    $in = fgets(STDIN);
+    if ($in === false) exit(0);
+    $pil = trim($in);
+    switch ($pil) {
+        case "1": passthru("addshadowsocks"); break;
+        case "2": passthru("dellshadowsocks"); break;
+        case "3": passthru("renewshadowsocks"); break;
+        case "4": passthru("checkshadowsocks"); break;
+        case "5": passthru("bash -c " . escapeshellarg("export FST_LIB=1; source /usr/bin/menushadowsocks; display_shadowsocks_menu() { :; }; shadowsocks_members")); break;
+        case "6": passthru("bash -c " . escapeshellarg("export FST_LIB=1; source /usr/bin/menushadowsocks; display_shadowsocks_menu() { :; }; change_shadowsocks_limit")); break;
+        case "7": passthru("bash -c " . escapeshellarg("export FST_LIB=1; source /usr/bin/menushadowsocks; display_shadowsocks_menu() { :; }; shadowsocks_details")); break;
+        case "8": passthru("trialshadowsocks"); break;
+        case "9": passthru("bash -c " . escapeshellarg("export FST_LIB=1; source /usr/bin/menushadowsocks; display_shadowsocks_menu() { :; }; custom_shadowsocks_password")); break;
+        case "x": case "X": exit(0);
+        default: echo R . "Pilihan tidak valid!" . N . "\n"; sleep(1);
+    }
+}
+# ===AKHIR-PHP===#

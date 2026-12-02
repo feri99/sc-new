@@ -773,6 +773,313 @@ display_features() {
     done
 }
 # === CALL MENU (LOOP) ===
-if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
-    display_features
+
+# ===== PEMILIH TAMPILAN (satu file) =====
+if [ "${FST_LIB:-}" = "1" ]; then return 0 2>/dev/null || exit 0; fi
+SELF="/usr/bin/features"
+ambil_bagian() { sed -n "/^# ===BAGIAN-$1===#\$/,/^# ===AKHIR-$1===#\$/p" "$SELF" | sed '1d;$d'; }
+clear 2>/dev/null || true
+printf '\033[3J\033[H\033[2J'
+gaya_menu=$(cat /etc/fst-menu-style 2>/dev/null || echo bash)
+if [ "$gaya_menu" = "rich" ] && python3 -c "import rich" 2>/dev/null; then
+    exec python3 <(ambil_bagian RICH)
+elif [ "$gaya_menu" = "dialog" ] && command -v whiptail >/dev/null 2>&1; then
+    exec bash <(ambil_bagian DIALOG)
+elif [ "$gaya_menu" = "gum" ] && command -v gum >/dev/null 2>&1; then
+    exec bash <(ambil_bagian GUM)
+elif [ "$gaya_menu" = "php" ] && command -v php >/dev/null 2>&1; then
+    exec php <(ambil_bagian PHP)
 fi
+if [ "$gaya_menu" != "bash" ]; then
+    echo "Tampilan '$gaya_menu' belum bisa dipakai di server ini (dependensi belum terpasang) - memakai tampilan bash."
+    sleep 2
+fi
+display_features
+exit 0
+# ===BAGIAN-RICH===#
+#!/usr/bin/env python3
+# features - versi RICH (mengikuti /etc/fst-menu-style)
+import os, subprocess, shutil, time
+if os.environ.get("TERM", "") in ("", "dumb", "unknown"):
+    os.environ["TERM"] = "xterm"
+from rich.console import Console
+from rich.panel import Panel
+from rich.table import Table
+from rich.prompt import Prompt, Confirm
+
+console = Console()
+SRC = "/usr/bin/features"
+OPTIONS = [
+    ("1", "Periksa Sistem Berjalan"), ("2", "Periksa Penggunaan BW"),
+    ("3", "Cadangan Otomatis Server"), ("4", "Cadangkan/Pulihkan Server"),
+    ("5", "Informasi Port"), ("6", "Mulai Ulang Semua Layanan"),
+    ("7", "Ubah Domain Server"), ("8", "Ubah Banner Server"),
+    ("9", "Perbarui Dropbear"), ("10", "Perbarui Versi X-ray"),
+    ("11", "Gotop (Monitor Sistem)"), ("12", "Pengaturan Mulai Ulang Otomatis"),
+    ("13", "Uninstall Panel VPN"), ("14", "Mulai Ulang Server"),
+    ("15", "Perbarui Sertifikat SSL"),
+]
+FN = {"1": "running", "2": "check_bw", "3": "auto_backup", "5": "info_port",
+      "6": "restart_services", "7": "change_domain", "12": "setting_reboot_jam_reboot",
+      "13": "uninstall_panel_vpn", "15": "renew_cert"}
+
+def fn(name):
+    subprocess.call(["bash", "-c", f"export FST_LIB=1; source {SRC}; {name}"])
+
+def main():
+    while True:
+        console.clear()
+        console.print(Panel("[bold]MENU SISTEM & FITUR[/]", border_style="cyan"))
+        tabel = Table(show_header=False, box=None, padding=(0, 2))
+        tabel.add_column()
+        tabel.add_column()
+        half = (len(OPTIONS) + 1) // 2
+        left, right = OPTIONS[:half], OPTIONS[half:]
+        for i in range(half):
+            l = left[i]
+            r = right[i] if i < len(right) else None
+            tabel.add_row(f"[green]\\[{l[0]}][/] {l[1]}", f"[green]\\[{r[0]}][/] {r[1]}" if r else "")
+        tabel.add_row("[red]\\[x][/] Keluar dari Menu Sistem & Fitur", "")
+        console.print(Panel(tabel, title="[bold]PILIH MENU[/]", border_style="magenta"))
+        try:
+            pil = Prompt.ask("[yellow]Pilih menu[/]",
+                             choices=[o[0] for o in OPTIONS] + ["x", "X"], show_choices=False)
+        except (EOFError, KeyboardInterrupt):
+            return
+        if pil.lower() == "x":
+            return
+        if pil in FN:
+            fn(FN[pil])
+        elif pil == "4":
+            subprocess.call(["backuprestore", "server"])
+        elif pil == "8":
+            subprocess.call(["nano", "/etc/banner.txt"])
+        elif pil == "9":
+            console.print(Panel("PERINGATAN: Fitur ini masih eksperimental. Bisa menyebabkan kerusakan sistem panel VPN.", border_style="red"))
+            if Confirm.ask("Lanjutkan pembaruan Dropbear?", default=False):
+                fn("dropbear_update")
+        elif pil == "10":
+            console.print(Panel("PERINGATAN: Pembaruan versi Xray masih eksperimental. Pastikan Anda punya backup.", border_style="red"))
+            if Confirm.ask("Lanjutkan update Xray?", default=False):
+                fn("xray_update")
+        elif pil == "11":
+            if not shutil.which("gotop"):
+                console.print("[red]gotop belum terpasang. Silakan instal terlebih dahulu.[/]")
+                time.sleep(2)
+            else:
+                try:
+                    for i in (5, 4, 3, 2, 1):
+                        console.print(f"[orange1]Menjalankan gotop dalam {i} detik... (Ctrl+C untuk batal)[/]", end="\r")
+                        time.sleep(1)
+                    console.print()
+                    subprocess.call(["gotop"])
+                except KeyboardInterrupt:
+                    console.print("\n[red]Dibatalkan.[/]")
+                    time.sleep(1)
+        elif pil == "14":
+            if Confirm.ask("Apakah Anda yakin ingin reboot server?", default=False):
+                subprocess.call(["reboot"])
+
+main()
+# ===AKHIR-RICH===#
+# ===BAGIAN-DIALOG===#
+#!/bin/bash
+# features - versi DIALOG (whiptail), mengikuti /etc/fst-menu-style
+case "$TERM" in ""|dumb|unknown) export TERM=xterm ;; esac
+export NEWT_COLORS='
+root=white,black
+window=white,black
+border=yellow,black
+shadow=white,black
+title=yellow,black
+button=black,lightgray
+actbutton=black,yellow
+compactbutton=black,yellow
+checkbox=white,black
+actcheckbox=black,yellow
+entry=black,white
+label=white,black
+listbox=white,black
+actlistbox=black,yellow
+sellistbox=black,lightgray
+actsellistbox=black,yellow
+textbox=white,black
+acttextbox=black,yellow
+emptyscale=white,black
+fullscale=black,yellow
+helpline=white,black
+roottext=white,black
+'
+fnrun() { bash -c "export FST_LIB=1; source /usr/bin/features; $1"; }
+while true; do
+    pil=$(whiptail --title "MENU SISTEM & FITUR" --menu "Pilih menu:" 30 74 16 \
+        "1" "Periksa Sistem Berjalan" \
+        "2" "Periksa Penggunaan BW" \
+        "3" "Cadangan Otomatis Server" \
+        "4" "Cadangkan/Pulihkan Server" \
+        "5" "Informasi Port" \
+        "6" "Mulai Ulang Semua Layanan" \
+        "7" "Ubah Domain Server" \
+        "8" "Ubah Banner Server" \
+        "9" "Perbarui Dropbear" \
+        "10" "Perbarui Versi X-ray" \
+        "11" "Gotop (Monitor Sistem)" \
+        "12" "Pengaturan Mulai Ulang Otomatis" \
+        "13" "Uninstall Panel VPN" \
+        "14" "Mulai Ulang Server" \
+        "15" "Perbarui Sertifikat SSL" \
+        "x" "Keluar dari Menu Sistem & Fitur" 3>&1 1>&2 2>&3)
+    [ $? -ne 0 ] && exit 0
+    case "$pil" in
+        1) fnrun running ;;
+        2) fnrun check_bw ;;
+        3) fnrun auto_backup ;;
+        4) backuprestore server ;;
+        5) fnrun info_port ;;
+        6) fnrun restart_services ;;
+        7) fnrun change_domain ;;
+        8) nano /etc/banner.txt ;;
+        9)
+            whiptail --title "Peringatan" --msgbox "Fitur ini masih eksperimental. Bisa menyebabkan kerusakan sistem panel VPN." 9 70
+            whiptail --title "Perbarui Dropbear" --yesno "Lanjutkan pembaruan Dropbear?" 8 60 && fnrun dropbear_update
+            ;;
+        10)
+            whiptail --title "Peringatan" --msgbox "Pembaruan versi Xray masih eksperimental. Pastikan Anda punya backup." 9 70
+            whiptail --title "Perbarui Versi X-ray" --yesno "Lanjutkan update Xray?" 8 60 && fnrun xray_update
+            ;;
+        11)
+            if ! command -v gotop >/dev/null 2>&1; then
+                whiptail --title "Gotop" --msgbox "gotop belum terpasang. Silakan instal terlebih dahulu." 8 60
+            else
+                echo "Menjalankan gotop dalam 5 detik... (Ctrl+C untuk batal)"
+                sleep 5 && gotop
+            fi
+            ;;
+        12) fnrun setting_reboot_jam_reboot ;;
+        13) fnrun uninstall_panel_vpn ;;
+        14) whiptail --title "Reboot" --yesno "Apakah Anda yakin ingin reboot server?" 8 60 && reboot ;;
+        15) fnrun renew_cert ;;
+        x) exit 0 ;;
+    esac
+done
+# ===AKHIR-DIALOG===#
+# ===BAGIAN-GUM===#
+#!/bin/bash
+# features - versi GUM, mengikuti /etc/fst-menu-style
+case "$TERM" in ""|dumb|unknown) export TERM=xterm ;; esac
+ORANGE="#fe6e00"
+fnrun() { bash -c "export FST_LIB=1; source /usr/bin/features; $1"; }
+while true; do
+    clear
+    gum style --border double --padding "0 2" --border-foreground "$ORANGE" "MENU SISTEM & FITUR"
+    sel=$(gum choose --header "Pilih menu:" \
+        "1  Periksa Sistem Berjalan" \
+        "2  Periksa Penggunaan BW" \
+        "3  Cadangan Otomatis Server" \
+        "4  Cadangkan/Pulihkan Server" \
+        "5  Informasi Port" \
+        "6  Mulai Ulang Semua Layanan" \
+        "7  Ubah Domain Server" \
+        "8  Ubah Banner Server" \
+        "9  Perbarui Dropbear" \
+        "10  Perbarui Versi X-ray" \
+        "11  Gotop (Monitor Sistem)" \
+        "12  Pengaturan Mulai Ulang Otomatis" \
+        "13  Uninstall Panel VPN" \
+        "14  Mulai Ulang Server" \
+        "15  Perbarui Sertifikat SSL" \
+        "x  Keluar dari Menu Sistem & Fitur")
+    pil=$(echo "$sel" | awk '{print $1}')
+    [ -z "$pil" ] && exit 0
+    case "$pil" in
+        1) fnrun running ;;
+        2) fnrun check_bw ;;
+        3) fnrun auto_backup ;;
+        4) backuprestore server ;;
+        5) fnrun info_port ;;
+        6) fnrun restart_services ;;
+        7) fnrun change_domain ;;
+        8) nano /etc/banner.txt ;;
+        9)
+            gum style --foreground "#ff5555" "PERINGATAN: Fitur ini masih eksperimental. Bisa menyebabkan kerusakan sistem panel VPN."
+            gum confirm "Lanjutkan pembaruan Dropbear?" && fnrun dropbear_update
+            ;;
+        10)
+            gum style --foreground "#ff5555" "PERINGATAN: Pembaruan versi Xray masih eksperimental. Pastikan Anda punya backup."
+            gum confirm "Lanjutkan update Xray?" && fnrun xray_update
+            ;;
+        11)
+            if ! command -v gotop >/dev/null 2>&1; then
+                gum style --foreground "#ff5555" "gotop belum terpasang. Silakan instal terlebih dahulu."
+                sleep 2
+            else
+                gum spin --spinner dot --title "Menjalankan gotop dalam 5 detik... (Ctrl+C untuk batal)" -- sleep 5
+                gotop
+            fi
+            ;;
+        12) fnrun setting_reboot_jam_reboot ;;
+        13) fnrun uninstall_panel_vpn ;;
+        14) gum confirm "Apakah Anda yakin ingin reboot server?" && reboot ;;
+        15) fnrun renew_cert ;;
+        x) exit 0 ;;
+    esac
+done
+# ===AKHIR-GUM===#
+# ===BAGIAN-PHP===#
+#!/usr/bin/env php
+<?php
+// features - versi PHP, mengikuti /etc/fst-menu-style
+const G = "\033[32m", R = "\033[31m", Y = "\033[33m", C = "\033[36m", M = "\033[35m", N = "\033[0m";
+function terlihat($s) { $s = preg_replace('/\033\[[0-9;]*m/', '', $s); return strlen($s) - preg_match_all('/[\x80-\xBF]/', $s); }
+function kotak($judul, $baris, $warna) {
+    $w = 71;
+    echo $warna . "╔" . str_repeat("═", $w) . "╗" . N . "\n";
+    $t = str_repeat(" ", intdiv($w - terlihat($judul), 2)) . $judul;
+    echo $warna . "║" . N . str_pad($t, $w + (strlen($t) - terlihat($t))) . $warna . "║" . N . "\n";
+    echo $warna . "╠" . str_repeat("═", $w) . "╣" . N . "\n";
+    foreach ($baris as $b) echo $warna . "║" . N . str_pad($b, $w + (strlen($b) - terlihat($b))) . $warna . "║" . N . "\n";
+    echo $warna . "╚" . str_repeat("═", $w) . "╝" . N . "\n\n";
+}
+function fnrun($fn) { passthru("bash -c " . escapeshellarg("export FST_LIB=1; source /usr/bin/features; $fn")); }
+function tanya($label) { echo Y . $label . N; $in = fgets(STDIN); if ($in === false) exit(0); return trim($in); }
+$FN = ["1" => "running", "2" => "check_bw", "3" => "auto_backup", "5" => "info_port",
+       "6" => "restart_services", "7" => "change_domain", "12" => "setting_reboot_jam_reboot",
+       "13" => "uninstall_panel_vpn", "15" => "renew_cert"];
+$MENU = ["1" => "Periksa Sistem Berjalan", "2" => "Periksa Penggunaan BW", "3" => "Cadangan Otomatis Server",
+         "4" => "Cadangkan/Pulihkan Server", "5" => "Informasi Port", "6" => "Mulai Ulang Semua Layanan",
+         "7" => "Ubah Domain Server", "8" => "Ubah Banner Server", "9" => "Perbarui Dropbear",
+         "10" => "Perbarui Versi X-ray", "11" => "Gotop (Monitor Sistem)", "12" => "Pengaturan Mulai Ulang Otomatis",
+         "13" => "Uninstall Panel VPN", "14" => "Mulai Ulang Server", "15" => "Perbarui Sertifikat SSL"];
+while (true) {
+    echo "\033c";
+    $baris = [];
+    foreach ($MENU as $k => $label) $baris[] = "    " . G . "[$k]" . N . " $label";
+    $baris[] = "    " . R . "[x]" . N . " Keluar dari Menu Sistem & Fitur";
+    kotak("MENU SISTEM & FITUR", $baris, M);
+    $pil = tanya("Pilih menu: ");
+    if (isset($FN[$pil])) { fnrun($FN[$pil]); continue; }
+    switch ($pil) {
+        case "4": passthru("backuprestore server"); break;
+        case "8": passthru("nano /etc/banner.txt"); break;
+        case "9":
+            echo R . "PERINGATAN: Fitur ini masih eksperimental. Bisa menyebabkan kerusakan sistem panel VPN." . N . "\n";
+            if (strtolower(tanya("Lanjutkan pembaruan Dropbear? (y/n): ")) === "y") fnrun("dropbear_update");
+            break;
+        case "10":
+            echo R . "PERINGATAN: Pembaruan versi Xray masih eksperimental. Pastikan Anda punya backup." . N . "\n";
+            if (strtolower(tanya("Lanjutkan update Xray? (y/n): ")) === "y") fnrun("xray_update");
+            break;
+        case "11":
+            if (!shell_exec("command -v gotop")) { echo R . "gotop belum terpasang. Silakan instal terlebih dahulu." . N . "\n"; sleep(2); break; }
+            for ($i = 5; $i >= 1; $i--) { echo "\rMenjalankan gotop dalam $i detik... (Ctrl+C untuk batal)   "; sleep(1); }
+            echo "\n";
+            passthru("gotop");
+            break;
+        case "14":
+            if (strtolower(tanya("Apakah Anda yakin ingin reboot server? (y/n): ")) === "y") passthru("reboot");
+            break;
+        case "x": case "X": exit(0);
+        default: echo R . "Pilihan tidak valid!" . N . "\n"; sleep(1);
+    }
+}
+# ===AKHIR-PHP===#
