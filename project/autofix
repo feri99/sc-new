@@ -6,7 +6,10 @@
 #   2. Kalau masih belum normal -> diagnosis penyebabnya (sertifikat rusak,
 #      config error, port bentrok, disk penuh, file hilang, dll),
 #      lalu eksekusi perbaikan yang sesuai dan restart lagi.
-#   3. Yang tidak bisa diperbaiki otomatis dilaporkan apa adanya (penyebab +
+#   3. Tangga perbaikan file hilang/rusak: backup lokal -> unduh template
+#      dari repo script (nginx, haproxy, config xray, fst-api, ws) ->
+#      install ulang paket layanan (apt reinstall) -> panduan manual.
+#   4. Yang tetap tidak bisa diperbaiki dilaporkan apa adanya (penyebab +
 #      pesan error aslinya), supaya gampang dicek manual.
 #
 # Pakai:  autofix          diagnosis + perbaikan, laporan lengkap
@@ -19,6 +22,9 @@ CEK_ONLY=0
 [ "$1" = "--cek" ] && CEK_ONLY=1
 GITHUB_BASE="https://raw.githubusercontent.com/feri99/sc-new/refs/heads/main"
 mkdir -p "$STATE"
+# cegah dua proses autofix jalan bersamaan (perbaikan berat bisa > 1 menit)
+exec 9>/run/autofix.lock
+flock -n 9 || exit 0
 
 # ---- lapisan tampilan: kotak 73 kolom (selaras menu utama & features) ----
 green="\e[38;5;87m"
@@ -179,11 +185,19 @@ perbaiki_cert() {
 }
 
 
-# ---------- unduh ulang dari repo script (hanya file kode murni, TANPA akun/domain) ----------
+# ---------- unduh ulang dari repo script (template config + file kode) ----------
+# Template config di repo sama persis dengan yang dipasang setup.sh (domain
+# tidak tertanam di file — domain hidup di /etc/xray/domain + sertifikat).
+# Config xray = template DASAR tanpa akun: akun lama tidak ikut pulih.
 url_unduh() {
     case "$1" in
         fst-api) echo "${GITHUB_BASE}/fodder/fst-api.py" ;;
         ws) echo "${GITHUB_BASE}/fodder/websocket/ws.py" ;;
+        haproxy) echo "${GITHUB_BASE}/fodder/Haproxy/haproxy.cfg" ;;
+        vmess@config) echo "${GITHUB_BASE}/VMess-VLESS-Trojan+Websocket+gRPC/vmess/config.json" ;;
+        vless@config) echo "${GITHUB_BASE}/VMess-VLESS-Trojan+Websocket+gRPC/vless/config.json" ;;
+        trojan@config) echo "${GITHUB_BASE}/VMess-VLESS-Trojan+Websocket+gRPC/trojan/config.json" ;;
+        shadowsocks@config) echo "${GITHUB_BASE}/VMess-VLESS-Trojan+Websocket+gRPC/shadowsocks/config.json" ;;
         *) echo "" ;;
     esac
 }
@@ -199,9 +213,71 @@ unduh_perbaiki() {
         cat "$tmp" > "$f"
         rm -f "$tmp"
         baris_teks "  -> eksekusi: $f diunduh ulang dari repo script dan lolos tes"
+        case "$unit" in
+            vmess@config|vless@config|trojan@config|shadowsocks@config)
+                baris_teks "  -> CATATAN: itu template dasar repo — akun lama TIDAK ikut pulih, buat ulang akun lewat panel/menu" ;;
+        esac
         return 0
     fi
     rm -f "$tmp"
+    return 1
+}
+
+# nginx config-nya dua file (nginx.conf + conf.d/xray.conf): unduh keduanya,
+# tes dengan nginx -t; gagal -> config lama dipulihkan lagi.
+unduh_nginx() {
+    local ts d1 d2 ada1=0 ada2=0
+    local f1=/etc/nginx/nginx.conf f2=/etc/nginx/conf.d/xray.conf
+    [ $CEK_ONLY = 1 ] && return 1
+    d1=$(mktemp); d2=$(mktemp)
+    if curl -fsSL -o "$d1" "${GITHUB_BASE}/fodder/nginx/nginx.conf" && [ -s "$d1" ] \
+       && curl -fsSL -o "$d2" "${GITHUB_BASE}/fodder/nginx/xray.conf" && [ -s "$d2" ]; then
+        ts=$(date +%Y%m%d%H%M%S)
+        [ -e "$f1" ] && { cp -a "$f1" "$f1.autofix-rusak-$ts"; ada1=1; }
+        [ -e "$f2" ] && { cp -a "$f2" "$f2.autofix-rusak-$ts"; ada2=1; }
+        mkdir -p /etc/nginx/conf.d
+        cat "$d1" > "$f1"; cat "$d2" > "$f2"
+        rm -f "$d1" "$d2"
+        if nginx -t >/dev/null 2>&1; then
+            baris_teks "  -> eksekusi: nginx.conf + conf.d/xray.conf diunduh ulang dari repo dan LOLOS nginx -t"
+            return 0
+        fi
+        if [ $ada1 = 1 ]; then cp -a "$f1.autofix-rusak-$ts" "$f1"; else rm -f "$f1"; fi
+        if [ $ada2 = 1 ]; then cp -a "$f2.autofix-rusak-$ts" "$f2"; else rm -f "$f2"; fi
+        baris_teks "  -> eksekusi: template repo TIDAK lolos nginx -t di server ini — config lama dipulihkan"
+        return 1
+    fi
+    rm -f "$d1" "$d2"
+    return 1
+}
+
+# ---------- install ulang paket layanan (tangga terakhir sebelum manual) ----------
+paket_unit() {
+    case "$1" in
+        nginx) echo nginx ;;
+        haproxy) echo haproxy ;;
+        squid) echo squid ;;
+        dropbear) echo dropbear ;;
+        ssh) echo openssh-server ;;
+        *) echo "" ;;
+    esac
+}
+
+install_ulang() {
+    local unit=$1 pkg
+    pkg=$(paket_unit "$unit")
+    [ -z "$pkg" ] && return 1
+    [ $CEK_ONLY = 1 ] && return 1
+    baris_teks "  -> eksekusi: install ulang paket $pkg (apt reinstall; config paket yang hilang dipulihkan)"
+    apt-get update -qq >> "$LOG" 2>&1
+    if DEBIAN_FRONTEND=noninteractive apt-get install -y --reinstall -o Dpkg::Options::="--force-confmiss" "$pkg" >> "$LOG" 2>&1; then
+        baris_teks "  -> install ulang $pkg selesai"
+        # config khas FST datang dari repo, bukan dari bawaan paket
+        if [ "$unit" = "nginx" ]; then unduh_nginx && return 0; fi
+        if [ -n "$(url_unduh "$unit")" ]; then unduh_perbaiki "$unit" && return 0; fi
+        return 0
+    fi
+    baris_teks "  -> install ulang $pkg GAGAL (detail di log)"
     return 1
 }
 
@@ -219,7 +295,7 @@ panduan_manual() {
             baris_teks "     2. Template repo fodder/Haproxy/haproxy.cfg hanya acuan — versi live bisa berbeda (aturan tambahan hilang kalau diganti mentah)."
             baris_teks "     3. Sesudah diperbaiki tes dulu: haproxy -c -f /etc/haproxy/haproxy.cfg" ;;
         nginx)
-            baris_teks "     1. Pulihkan dari backup atau salin dari server lain yang sejenis."
+            baris_teks "     1. Unduhan template repo SUDAH dicoba otomatis dan tidak lolos di server ini — bandingkan dengan config server ini, jangan diganti mentah."
             baris_teks "     2. Template repo: fodder/nginx/nginx.conf + fodder/nginx/xray.conf."
             baris_teks "     3. Sesudah diperbaiki tes dulu: nginx -t" ;;
         fst-api|ws)
@@ -233,7 +309,7 @@ panduan_manual() {
 
 # ---------- diagnosis + eksekusi untuk satu layanan yang masih error ----------
 diagnosis_eksekusi() {
-    local unit=$1 f out jrnl sebab ditangani=1
+    local unit=$1 f out jrnl sebab ditangani=1 xtmp
     f=$(file_config "$unit")
     out=$(tes_config "$unit")
     jrnl=$(journalctl -u "$unit" -n 40 --no-pager -o cat 2>/dev/null | grep -iE "error|fail|denied|no such|already in use|certificate|ssl|emerg|invalid|no space|panic" | tail -5)
@@ -258,7 +334,12 @@ $jrnl"
             return 0
         fi
         baris_teks "  -> diagnosis: file config $f hilang/kosong dan TIDAK ada backup lokal"
-        if unduh_perbaiki "$unit"; then
+        if [ "$unit" = "nginx" ]; then
+            unduh_nginx && return 0
+        elif unduh_perbaiki "$unit"; then
+            return 0
+        fi
+        if install_ulang "$unit"; then
             return 0
         fi
         panduan_manual "$unit" "$f"
@@ -279,10 +360,15 @@ $jrnl"
             fi
         fi
         baris_teks "  -> diagnosis: config error — $(echo "$out" | grep -iE 'error|fail|invalid|emerg|unexpected' | head -1)"
-        if unduh_perbaiki "$unit"; then
+        if [ "$unit" = "nginx" ]; then
+            unduh_nginx && return 0
+        elif unduh_perbaiki "$unit"; then
             return 0
         fi
-        baris_teks "  -> tidak ada backup config yang lolos tes, dan file tidak termasuk yang bisa diunduh ulang"
+        if install_ulang "$unit"; then
+            return 0
+        fi
+        baris_teks "  -> backup lokal, unduhan repo, dan install ulang tidak menyembuhkan config ini"
         panduan_manual "$unit" "$f"
         return 1
     fi
@@ -321,7 +407,32 @@ $jrnl"
         return 0
     fi
 
-    # 7) Tidak ketemu penyebab spesifik -> tampilkan bukti error terakhirnya
+    # 7) Usaha terakhir sebelum menyerah: config dari repo / binary xray hilang / install ulang paket
+    if [ "$unit" = "nginx" ]; then
+        unduh_nginx && return 0
+    fi
+    case "$unit" in
+        haproxy|fst-api|ws) unduh_perbaiki "$unit" && return 0 ;;
+    esac
+    if [ ! -x /usr/local/bin/xray ]; then
+        case "$unit" in
+            vmess@config|vless@config|trojan@config|shadowsocks@config|xray)
+                baris_teks "  -> diagnosis: binary /usr/local/bin/xray HILANG"
+                xtmp=$(mktemp)
+                if curl -fsSL -o "$xtmp" https://github.com/XTLS/Xray-install/raw/main/install-release.sh \
+                   && bash "$xtmp" install >> "$LOG" 2>&1; then
+                    rm -f "$xtmp"
+                    baris_teks "  -> eksekusi: xray diinstall ulang dari rilis resmi XTLS"
+                    return 0
+                fi
+                rm -f "$xtmp" ;;
+        esac
+    fi
+    if install_ulang "$unit"; then
+        return 0
+    fi
+
+    # 8) Tidak ketemu penyebab spesifik -> tampilkan bukti error terakhirnya
     baris_teks "  -> diagnosis: penyebab spesifik tidak terdeteksi otomatis. Bukti terakhir:"
     echo "$sebab" | grep -v '^$' | head -4 | while read -r l; do baris_teks "     | $l"; done
     return 1
@@ -352,7 +463,7 @@ for unit in $LAYANAN; do
         fi
         fcek=$(file_config "$unit")
         if [ -n "$fcek" ] && [ ! -s "$fcek" ]; then
-            baris_teks "  -> (cek) file $fcek hilang/kosong — akan dipulihkan dari backup / unduh ulang dari repo"
+            baris_teks "  -> (cek) file $fcek hilang/kosong — akan dicoba berurutan: backup lokal → unduh repo → install ulang"
         fi
         hint=$(tes_config "$unit" | grep -iE "error|fail|invalid|emerg|unexpected" | head -1)
         [ -n "$hint" ] && baris_teks "  -> (cek) config: $hint"
