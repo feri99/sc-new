@@ -60,7 +60,7 @@ tampilkan_info_ssh_dropbear() {
         if grep -qE "sshd(-session)?\[$ssh_pid\]" /tmp/login-db-ssh.txt; then
             grep -E "sshd(-session)?\[$ssh_pid\]" /tmp/login-db-ssh.txt >/tmp/login-db-pid-ssh.txt
             ssh_num=$(wc -l </tmp/login-db-pid-ssh.txt)
-            ssh_user=$(grep -oP '(?<=for )\w+' /tmp/login-db-pid-ssh.txt)
+            ssh_user=$(grep -oP '(?<=for )\S+' /tmp/login-db-pid-ssh.txt)
             ssh_ip=$(grep -oP '(?<=from )\d+\.\d+\.\d+\.\d+' /tmp/login-db-pid-ssh.txt)
             echo "$ssh_pid $ssh_user $ssh_ip" >>/tmp/ssh_login_user
         fi

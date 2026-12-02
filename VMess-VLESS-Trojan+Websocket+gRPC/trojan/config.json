@@ -44,6 +44,9 @@
           "network": "ws",
           "wsSettings": {
             "path": "/trojan-ws"
+          },
+          "sockopt": {
+            "acceptProxyProtocol": true
           }
         },
         "sniffing": {
@@ -68,6 +71,9 @@
              "network": "grpc",
              "grpcSettings": {
                  "serviceName": "trojan-grpc"
+             },
+             "sockopt": {
+               "acceptProxyProtocol": true
              }
            },
            "sniffing": {

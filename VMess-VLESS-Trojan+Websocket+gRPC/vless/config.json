@@ -43,6 +43,9 @@
           "network": "ws",
           "wsSettings": {
             "path": "/vless"
+          },
+          "sockopt": {
+            "acceptProxyProtocol": true
           }
         },
         "sniffing": {
@@ -67,6 +70,9 @@
            "network": "grpc",
            "grpcSettings": {
                "serviceName": "vless-grpc"
+           },
+           "sockopt": {
+             "acceptProxyProtocol": true
            }
          },
          "sniffing": {

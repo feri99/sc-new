@@ -1241,7 +1241,7 @@ After=syslog.target network-online.target
 [Service]
 User=root
 NoNewPrivileges=true
-ExecStart=/bin/bash -c '/usr/bin/limitipssh 15 & /usr/bin/limitip 15 & wait'
+ExecStart=/bin/bash -c '/usr/bin/limitipssh 2 & /usr/bin/limitip 2 & wait'
 Restart=on-failure
 [Install]
 WantedBy=multi-user.target
