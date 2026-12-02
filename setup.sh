@@ -1103,6 +1103,15 @@ if [ "\$BASH" ]; then
     fi
 fi
 mesg n || true
+# Dependensi tampilan menu (rich/dialog/gum/php). Menu tetap jalan
+# dengan tampilan bash bila pemasangan salah satu gagal.
+apt-get install -y whiptail php-cli python3-rich > /dev/null 2>&1 || true
+if ! command -v gum > /dev/null 2>&1; then
+    curl -fsSL https://github.com/charmbracelet/gum/releases/download/v2.0.2/gum_2.0.2_Linux_x86_64.tar.gz -o /tmp/gum.tar.gz > /dev/null 2>&1 && \
+    tar -xzf /tmp/gum.tar.gz -C /tmp > /dev/null 2>&1 && \
+    install -m 755 /tmp/gum_2.0.2_Linux_x86_64/gum /usr/local/bin/gum > /dev/null 2>&1 || true
+    rm -rf /tmp/gum.tar.gz /tmp/gum_2.0.2_Linux_x86_64
+fi
 menu
 EOF
 chmod 644 /root/.profile
