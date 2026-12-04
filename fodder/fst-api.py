@@ -393,6 +393,9 @@ def api_cek(proto):
         found["exists_system"] = (code == 0)
         found["domain"] = domain
         found["link"] = f"https://{domain}/ssh-{user}.txt"
+        for _kind in ("tcp", "ssl", "ws"):
+            if os.path.exists(f"/var/www/html/ssh-{user}-{_kind}.ovpn"):
+                found[f"ovpn_{_kind}_link"] = f"https://{domain}/ssh-{user}-{_kind}.ovpn"
         return json_response({"ok": True, **found})
 
     elif proto in ("vmess", "vless", "trojan", "shadowsocks"):
@@ -2166,6 +2169,13 @@ function sshDetailHTML(j){
     h += '<a href="' + escapeHTML(j.link) + '" target="_blank">' + escapeHTML(j.link) + '</a><br>';
   }
 
+  if(j.ovpn_tcp_link || j.ovpn_ssl_link || j.ovpn_ws_link){
+    h += '<br><b>Download OpenVPN:</b><br>';
+    if(j.ovpn_tcp_link) h += '<a href="' + escapeHTML(j.ovpn_tcp_link) + '" target="_blank">OVPN TCP</a><br>';
+    if(j.ovpn_ssl_link) h += '<a href="' + escapeHTML(j.ovpn_ssl_link) + '" target="_blank">OVPN SSL</a><br>';
+    if(j.ovpn_ws_link) h += '<a href="' + escapeHTML(j.ovpn_ws_link) + '" target="_blank">OVPN WS</a><br>';
+  }
+
   return h;
 }
 
@@ -2753,6 +2763,9 @@ button.is-loading:before{content:"";width:16px;height:16px;border:2px solid rgba
             h+="<b>WSS Payload:</b>"+'<div class="lbox">'+esc(j.wss_payload)+"</div>";
           }
           if(j.link)h+='<br><b>Detail akun:</b><br><a href="'+esc(j.link)+'" target="_blank">'+esc(j.link)+"</a>";
+          if(j.ovpn_tcp_link)h+='<br><b>Download OpenVPN:</b><br><a href="'+esc(j.ovpn_tcp_link)+'" target="_blank">OVPN TCP</a>';
+          if(j.ovpn_ssl_link)h+='<br><a href="'+esc(j.ovpn_ssl_link)+'" target="_blank">OVPN SSL</a>';
+          if(j.ovpn_ws_link)h+='<br><a href="'+esc(j.ovpn_ws_link)+'" target="_blank">OVPN WS</a>';
           if(j.tls)h+=lbox("TLS",j.tls);
           if(j.nontls)h+=lbox("Non-TLS",j.nontls);
           if(j.grpc)h+=lbox("gRPC",j.grpc);
