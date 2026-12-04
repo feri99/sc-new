@@ -90,6 +90,7 @@ esac
 if userdel -f $user 2>/dev/null; then
     sed -i "/^### $user/d" /etc/ssh/.ssh.db
     rm -f /etc/xray/log-createssh-$user.log
+    rm -f /var/www/html/ssh-$user-tcp.ovpn /var/www/html/ssh-$user-ssl.ovpn /var/www/html/ssh-$user-ws.ovpn
     
     clear
     echo -e "${green}┌─────────────────────────────────────────┐${reset}"

@@ -191,9 +191,15 @@ BadVPN UDP       : 7100, 7300, 7300
 WSS Payload: GET wss://BUG.COM/ HTTP/1.1[crlf]Host: $domain[crlf]Upgrade: websocket[crlf][crlf]
 ══════════════════════════════════════════════════════════════════════
 OpenVPN Link     : http://$domain:85
+OVPN TCP Config  : https://$domain/ssh-$user-tcp.ovpn
+OVPN SSL Config  : https://$domain/ssh-$user-ssl.ovpn
+OVPN WS Config   : https://$domain/ssh-$user-ws.ovpn
 ══════════════════════════════════════════════════════════════════════
 Expiration       : $exp
 END
+
+# Buat file OpenVPN per akun (user/pass tertanam)
+printf '%s\n' "$passwd" | python3 /usr/local/bin/fst-ovpn.py make "$user" >/dev/null 2>&1 || true
 
 
 
@@ -258,6 +264,9 @@ echo -e "═══════════════════════�
 echo -e "WSS Payload      : GET wss://BUG.COM/ HTTP/1.1[crlf]Host: $domain[crlf]Upgrade: websocket[crlf][crlf]"
 echo -e "══════════════════════════════════════════════════════════════════════"
 echo -e "OpenVPN Link     : https://$domain/allovpn.zip"
+echo -e "OVPN TCP Config  : https://$domain/ssh-$user-tcp.ovpn"
+echo -e "OVPN SSL Config  : https://$domain/ssh-$user-ssl.ovpn"
+echo -e "OVPN WS Config   : https://$domain/ssh-$user-ws.ovpn"
 echo -e "══════════════════════════════════════════════════════════════════════"
 echo -e "Save Account Link: https://$domain/ssh-$user.txt"
 echo -e "══════════════════════════════════════════════════════════════════════"

@@ -462,7 +462,8 @@ def api_del(proto):
         # tetap lanjut hapus db meskipun userdel gagal (mungkin sudah tidak ada)
         run_cmd(f"sed -i '/^### {user} /d' {db}")
         
-        for path in (f"/etc/ssh/{user}", f"/var/www/html/ssh-{user}.txt", f"/etc/xray/log-createssh-{user}.log"):
+        for path in (f"/etc/ssh/{user}", f"/var/www/html/ssh-{user}.txt", f"/etc/xray/log-createssh-{user}.log",
+                     f"/var/www/html/ssh-{user}-tcp.ovpn", f"/var/www/html/ssh-{user}-ssl.ovpn", f"/var/www/html/ssh-{user}-ws.ovpn"):
             try:
                 os.remove(path)
             except FileNotFoundError:
@@ -820,7 +821,7 @@ def _ssh_details(user, passwd, exp_full):
         "ssh_ssl_ws": "443",
         "ssl_tls": "443",
         "ovpn_ssl": "443",
-        "ovpn_tcp": "1194",
+        "ovpn_tcp": "443",
         "ovpn_udp": "2200",
         "badvpn": "7100, 7200, 7300",
         "wss_payload": (
@@ -850,12 +851,16 @@ SSH WS Port      : 80
 SSH SSL WS Port  : 443
 SSL/TLS Port     : 443
 OVPN SSL Port    : 443
-OVPN TCP Port    : 1194
+OVPN TCP Port    : 443
 OVPN UDP Port    : 2200
 BadVPN UDP       : 7100, ,7200, 7300
 ════════════════════════════════════════════
 WSS Payload:
 {details["wss_payload"]}
+════════════════════════════════════════════
+OVPN TCP Config  : https://{domain}/ssh-{user}-tcp.ovpn
+OVPN SSL Config  : https://{domain}/ssh-{user}-ssl.ovpn
+OVPN WS Config   : https://{domain}/ssh-{user}-ws.ovpn
 ════════════════════════════════════════════
 Expiration       : {exp_full}
 """
@@ -864,6 +869,16 @@ Expiration       : {exp_full}
     
     with open(f"/var/www/html/ssh-{user}.txt", "w", encoding="utf-8") as f:
         f.write(info)
+
+    # File OpenVPN per akun (TCP/SSL/WS, user/pass tertanam) + link unduhnya
+    try:
+        subprocess.run(["/usr/bin/python3", "/usr/local/bin/fst-ovpn.py", "make", user],
+                       input=passwd, capture_output=True, text=True, timeout=15)
+    except Exception:
+        pass
+    details["ovpn_tcp_link"] = f"https://{domain}/ssh-{user}-tcp.ovpn"
+    details["ovpn_ssl_link"] = f"https://{domain}/ssh-{user}-ssl.ovpn"
+    details["ovpn_ws_link"] = f"https://{domain}/ssh-{user}-ws.ovpn"
 
     return details
 

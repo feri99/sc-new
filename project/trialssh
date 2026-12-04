@@ -169,6 +169,8 @@ fi
 
 # Run tmux session to delete account after duration expires
 tmux new-session -d -s "trial_ssh_$user" "trial trialssh $user $duration"
+# Buat file OpenVPN per akun (user/pass tertanam)
+printf '%s\n' "$user" | python3 /usr/local/bin/fst-ovpn.py make "$user" >/dev/null 2>&1 || true
 send_telegram_notification "success" "$user" "$duration"
 
 print_rainbow "══════════════════════════════════════════════════════════════════════"
@@ -197,6 +199,9 @@ print_rainbow "═════════════════════�
 echo -e "WSS Payload      : GET wss://BUG.COM/ HTTP/1.1[crlf]Host: $domain[crlf]Upgrade: websocket[crlf][crlf]"
 print_rainbow "══════════════════════════════════════════════════════════════════════"
 echo -e "OpenVPN Link     : https://$domain/allovpn.zip"
+echo -e "OVPN TCP Config  : https://$domain/ssh-$user-tcp.ovpn"
+echo -e "OVPN SSL Config  : https://$domain/ssh-$user-ssl.ovpn"
+echo -e "OVPN WS Config   : https://$domain/ssh-$user-ws.ovpn"
 print_rainbow "══════════════════════════════════════════════════════════════════════"
 echo -e "Save Account Link: https://$domain/ssh-$user.txt"
 print_rainbow "══════════════════════════════════════════════════════════════════════"

@@ -28,6 +28,7 @@ wget -q -O /usr/local/bin/del-trojan "https://raw.githubusercontent.com/feri99/s
 wget -q -O /usr/local/bin/del-vless "https://raw.githubusercontent.com/feri99/sc-new/refs/heads/main/project/dellaccvless.sh" && chmod +x /usr/local/bin/del-vless
 wget -q -O /usr/local/bin/del-shadowsocks "https://raw.githubusercontent.com/feri99/sc-new/refs/heads/main/project/dellaccshadowsocks.sh" && chmod +x /usr/local/bin/del-shadowsocks
 wget -q -O /usr/local/bin/del-ssh "https://raw.githubusercontent.com/feri99/sc-new/refs/heads/main/project/dellaccssh.sh" && chmod +x /usr/local/bin/del-ssh
+wget -q -O /usr/local/bin/fst-ovpn.py "https://raw.githubusercontent.com/feri99/sc-new/refs/heads/main/project/fst-ovpn.py" && chmod +x /usr/local/bin/fst-ovpn.py
 clear
 
 

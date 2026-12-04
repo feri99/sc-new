@@ -967,6 +967,18 @@ else
     echo -e "${red}Failed to download openvpn.zip${neutral}"
 fi
 
+# Generate sertifikat OpenVPN baru khusus VPS ini (CA + server + DH)
+openssl genrsa -out /etc/openvpn/ca.key 2048 >/dev/null 2>&1
+openssl req -x509 -new -nodes -key /etc/openvpn/ca.key -sha256 -days 3650 -out /etc/openvpn/ca.crt -subj "/CN=$domain" -addext "basicConstraints=critical,CA:TRUE" -addext "keyUsage=critical,keyCertSign,cRLSign" >/dev/null 2>&1
+openssl genrsa -out /etc/openvpn/server.key 2048 >/dev/null 2>&1
+openssl req -new -key /etc/openvpn/server.key -out /tmp/server.csr -subj "/CN=$domain" >/dev/null 2>&1
+printf 'basicConstraints=CA:FALSE\nkeyUsage=digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\n' >/tmp/srv-ext.cnf
+openssl x509 -req -in /tmp/server.csr -CA /etc/openvpn/ca.crt -CAkey /etc/openvpn/ca.key -CAcreateserial -out /etc/openvpn/server.crt -days 3650 -sha256 -extfile /tmp/srv-ext.cnf >/dev/null 2>&1
+openssl dhparam -out /etc/openvpn/dh.pem 2048 >/dev/null 2>&1
+rm -f /tmp/server.csr /tmp/srv-ext.cnf /etc/openvpn/server.srl
+chmod 600 /etc/openvpn/ca.key /etc/openvpn/server.key
+echo -e "${green}Sertifikat OpenVPN baru berhasil dibuat untuk VPS ini${neutral}"
+
 # Pastikan log Xray lagi sebelum generate config lain / start service
 prepare_xray_logs
 
@@ -1046,9 +1058,36 @@ cipher none
 auth none
 EOF
 
+cat >/etc/openvpn/client-ws.ovpn <<-EOF
+# OpenVPN WS - pakai dengan aplikasi payload (HTTP Custom, NapsternetV, dll)
+# Payload: GET / HTTP/1.1[crlf]Host: $domain[crlf]Upgrade: websocket[crlf]Connection: Upgrade[crlf]X-Real-Host: 127.0.0.1:1194[crlf][crlf]
+auth-user-pass
+client
+dev tun
+proto tcp
+remote $domain 80
+persist-key
+persist-tun
+pull
+resolv-retry infinite
+nobind
+user nobody
+comp-lzo
+remote-cert-tls server
+verb 3
+mute 2
+connect-retry 5 5
+connect-retry-max 8080
+mute-replay-warnings
+redirect-gateway def1
+script-security 2
+cipher none
+auth none
+EOF
+
 # Function to append cert to ovpn files and zip them
 input_cert_ovpn() {
-    for config in client-tcp client-udp client-ssl; do
+    for config in client-tcp client-udp client-ssl client-ws; do
         echo '<ca>' >>/etc/openvpn/${config}.ovpn
         cat /etc/openvpn/ca.crt >>/etc/openvpn/${config}.ovpn
         echo '</ca>' >>/etc/openvpn/${config}.ovpn

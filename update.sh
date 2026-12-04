@@ -122,6 +122,7 @@ declare -A USR_LOCAL_BIN_FILES=(
     [del-vless]="dellaccvless.sh"
     [del-shadowsocks]="dellaccshadowsocks.sh"
     [del-ssh]="dellaccssh.sh"
+    [fst-ovpn.py]="fst-ovpn.py"
     [check-vmess]="checkuservmess.sh"
     [check-vless]="checkuservless.sh"
     [check-trojan]="checkusertrojan.sh"

@@ -85,6 +85,7 @@ if [[ -f /etc/ssh/.ssh.db ]]; then
         userdel -f "$user" 2>/dev/null
         sed -i "/^### $user $exp/d" /etc/ssh/.ssh.db
         rm -f /etc/xray/log-createssh-$user.log
+        rm -f /var/www/html/ssh-$user-tcp.ovpn /var/www/html/ssh-$user-ssl.ovpn /var/www/html/ssh-$user-ws.ovpn
       fi
     fi
   done < <(grep '^### ' /etc/ssh/.ssh.db)

@@ -189,7 +189,8 @@ fi
 if userdel -f $user 2>/dev/null; then
     if sed -i "/^### $user/d" /etc/ssh/.ssh.db; then
         rm -f /etc/xray/log-createssh-$user.log
-        
+        rm -f /var/www/html/ssh-$user-tcp.ovpn /var/www/html/ssh-$user-ssl.ovpn /var/www/html/ssh-$user-ws.ovpn
+
         # Send success notification
         send_telegram_notification "success" "$user"
         
