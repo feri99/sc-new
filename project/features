@@ -64,20 +64,40 @@ done
 echo -e "${orange}]${neutral} -${green} OK !${neutral}"
 tput cnorm
 }
+# restart_services() baru untuk project/features (sc-new).
+# Hanya sshd (SSH port 22) yang SENGAJA tidak direstart agar koneksi
+# admin di port 22 tidak terputus. SSH WebSocket (ws) dan Dropbear
+# tetap direstart seperti layanan lain (permintaan Melisa, 2026-12-05).
+# Unit yang tidak ada di VPS dilewati, hasil tiap layanan ditampilkan.
 restart_services() {
-services=(
-"ssh" "dropbear" "ws" "openvpn" "nginx" "haproxy"
-"xray@vmess" "xray@vless" "xray@trojan" "xray@shadowsocks"
-)
-for service in "${services[@]}"; do
-echo -e "\033[0;33mRestarting service: \033[0;32m$service\033[0m"
-fun_bar "systemctl restart $service"
-done
 clear
 echo -e "${orange}╔═══════════════════════════════════════════════════════════════════════╗${neutral}"
-echo -e "${orange}║                 ${green}MULAI ULANG LAYANAN SERVER   ${orange}                        ║${neutral}"
+echo -e "${orange}║                      ${green}MULAI ULANG LAYANAN SERVER${orange}                       ║${neutral}"
 echo -e "${orange}╠═══════════════════════════════════════════════════════════════════════╣${neutral}"
+services=(
+"ws" "dropbear" "nginx" "haproxy"
+"vmess@config" "vless@config" "trojan@config" "shadowsocks@config" "xray"
+"openvpn@server-tcp" "openvpn@server-udp"
+"badvpn" "udp" "fst-api" "limitip" "limitquota"
+)
+for service in "${services[@]}"; do
+if ! systemctl cat "$service" >/dev/null 2>&1; then
+echo -e "  ${yellow}• $(printf '%-22s' "$service") : tidak ada, dilewati${neutral}"
+continue
+fi
+systemctl restart "$service" >/dev/null 2>&1
+if systemctl is-active --quiet "$service"; then
+echo -e "  ${green}• $(printf '%-22s' "$service") : berhasil direstart${neutral}"
+else
+echo -e "  ${red}• $(printf '%-22s' "$service") : GAGAL${neutral}"
+fi
+done
+echo -e "${orange}╠═══════════════════════════════════════════════════════════════════════╣${neutral}"
+echo -e "  ${yellow}• SSH port 22 (sshd) tidak direstart agar koneksi tidak putus${neutral}"
+echo -e "${orange}╚═══════════════════════════════════════════════════════════════════════╝${neutral}"
 echo -e ""
+read -n 1 -s -r -p "Tekan sembarang tombol untuk kembali ke menu utama"
+return
 }
 
 check_bw() {
@@ -125,22 +145,63 @@ esac
 read -n 1 -s -r -p "Tekan sembarang tombol untuk kembali ke menu utama"
 return
 }
+# info_port() baru untuk project/features (sc-new) — versi final dengan port
+# asli VPS default SG 213.163.205.249 (ss -tlnp, 2026-12-05).
+# Tampilan MENYESUAIKAN isi VPS: hanya port yang benar-benar LISTEN yang
+# tampil. Layanan yang tidak ada / tidak jalan tidak muncul sama sekali.
+# SENGAJA tidak ada baris DNS/port 53: tabel ini hanya layanan TCP standar.
+_IP_SS=""
+_ip_pad() {
+    local w=$1; shift
+    local s="$*"
+    local n=$(printf '%s' "$s" | sed -e 's/\x1b\[[0-9;]*m//g' -e 's/\\e\[[0-9;]*m//g' | LC_ALL=C.UTF-8 wc -m)
+    printf '%s' "$s"
+    if [ "$n" -lt "$w" ]; then printf '%*s' $((w - n)) ''; fi
+}
+_ip_on() {
+    [ -z "$_IP_SS" ] && return 0
+    printf '%s\n' "$_IP_SS" | awk '{print $4}' | grep -qE ":$1\$"
+}
+_ip_line() {
+    echo -e "${orange}║${neutral}$(_ip_pad 71 "$1")${orange}║${neutral}"
+}
+_ip_row() {
+    local port="$1" services="$2"
+    _ip_on "$port" || return 0
+    local plain
+    printf -v plain '  • %-5s %-3s %s' "$port" "TCP" "$services"
+    _ip_line "$plain"
+}
 info_port() {
 clear
+_IP_SS=$(ss -tlnH 2>/dev/null)
 echo -e "${orange}╔═══════════════════════════════════════════════════════════════════════╗${neutral}"
-echo -e "${orange}║                            ${green}INFORMASI PORT       ${orange}                      ║${neutral}"
+echo -e "${orange}║                         ${green}INFORMASI PORT (LIVE)${orange}                         ║${neutral}"
 echo -e "${orange}╠═══════════════════════════════════════════════════════════════════════╣${neutral}"
-echo -e "   ${green}• SSH           : ${neutral}22, 443, 80      ║   ${green}• Shadowsocks : ${neutral}443"
-echo -e "   ${green}• Dropbear      : ${neutral}443, 109, 143    ║   ${green}• Trojan      : ${neutral}443"
-echo -e "   ${green}• SSH Websocket : ${neutral}80, 443          ║   ${green}• XRAY Vless  : ${neutral}80, 443"
-echo -e "   ${green}• OpenVPN       : ${neutral}443, 1194, 2200  ║   ${green}• XRAY Vmess  : ${neutral}80, 443"
-echo -e "   ${green}• Nginx         : ${neutral}80, 81, 443      ║   ${green}• DNS         : ${neutral}53, 44"
-echo -e "   ${green}• Haproxy       : ${neutral}80, 443          ║"
+_ip_row 22    "SSH"
+_ip_row 2222  "SSH"
+_ip_row 2223  "SSH"
+_ip_row 109   "Dropbear"
+_ip_row 143   "Dropbear"
+_ip_row 80    "HAProxy (SSH WS, Xray, Nginx, OVPN)"
+_ip_row 443   "HAProxy (SSH, WS, OVPN, Xray)"
+_ip_row 8080  "HAProxy"
+_ip_row 1194  "OpenVPN"
+_ip_row 1010  "Nginx WebSocket"
+_ip_row 1013  "Nginx gRPC"
+_ip_row 10015 "SSH WebSocket"
+_ip_row 10019 "Panel FST"
+_ip_row 10020 "Nginx Web"
 echo -e "${orange}╠═══════════════════════════════════════════════════════════════════════╣${neutral}"
+_ip_line "  Hanya port yang sedang LISTEN yang ditampilkan"
+_ip_line "  LISTEN belum tentu tembus dari internet (firewall provider)"
 echo -e "${orange}╠═══════════════════════════════════════════════════════════════════════╣${neutral}"
 echo -e "  ${yellow}• Time Zone             : ${neutral}Asia/Jakarta (GMT +7)"
+reboot_time=""
 if [[ -f /etc/cron.d/daily_reboot ]]; then
 reboot_time=$(grep -oP '^\d+\s+\d+' /etc/cron.d/daily_reboot | head -1 | awk '{printf "%02d:%02d", $2, $1}')
+fi
+if [[ -n "$reboot_time" ]]; then
 echo -e "  ${yellow}• Otomatis Restart      : ${neutral}${reboot_time} GMT +7"
 else
 echo -e "  ${yellow}• Otomatis Restart      : ${neutral}Tidak Aktif"
@@ -151,6 +212,7 @@ echo -e ""
 read -n 1 -s -r -p "Tekan sembarang tombol untuk kembali ke menu utama"
 return
 }
+
 change_domain() {
 clear
 echo -e "${orange}╔═══════════════════════════════════════════════════════════════════════╗${neutral}"
